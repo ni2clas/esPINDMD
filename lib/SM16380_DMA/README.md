@@ -62,6 +62,14 @@ Changes compared to upstream 0.1.0:
   unchanged from upstream.
 - Only the source code is kept, the examples, tests, protocol notes and the
   Arduino IDE metadata (`library.properties`) are removed.
+- The Adafruit Matrix Portal S3 is supported using `SM16380Pins::matrixPortalS3()`,
+  its HUB75 connector and level shifters are on the board, so it is used to
+  develop the driver without wiring problems. The examples build for it with
+  the environments ending in `_matrixportal`, e.g.
+  `pio run -e panel_test_matrixportal -t upload` in `examples`. Its 2 MB quad
+  PSRAM holds a single 128x64 panel (~1.9 MB at 1/64 scan, less with a higher
+  bus divider). E is left unconnected (-1) by the preset, any bus pin can
+  be -1 when the panel doesn't use it.
 
 ## License
 

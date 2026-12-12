@@ -28,6 +28,8 @@
 #error "SM16380_DMA needs an ESP32-S3 (LCD_CAM + GDMA)"
 #endif
 
+// GPIO of every bus line, -1 for a line that isn't connected (e.g. E on a
+// panel that grounds it, or the second colour lane of Lanes::First).
 struct SM16380Pins {
   int8_t r1, g1, b1, r2, g2, b2;
   int8_t a, b, c, d, e;
@@ -35,6 +37,12 @@ struct SM16380Pins {
 
   // Seengreat RGB Matrix Adapter Board (E) V2.x, ESP32-S3-DevKitC-1 socket.
   static SM16380Pins seengreatS3() { return {18, 8, 17, 16, 1, 15, 7, 48, 6, 47, 2, 21, 4, 5}; }
+
+  // Adafruit Matrix Portal S3, the HUB75 connector on the board (5 V level
+  // shifters on every line). E is left unconnected: it reaches the connector
+  // only once the address E jumper is closed, set e = 21 for a panel that
+  // needs it. GPIO 35 to 37 are free as the module has quad PSRAM.
+  static SM16380Pins matrixPortalS3() { return {42, 41, 40, 38, 39, 37, 45, 36, 48, 35, -1, 47, 14, 2}; }
 };
 
 struct SM16380Layout {

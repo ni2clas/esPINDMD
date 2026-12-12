@@ -282,6 +282,7 @@ bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
                                  pins.b, pins.c, pins.d, pins.e, pins.lat, pins.oe, pins.clk};
   memcpy(pins_, bus, sizeof(pins_));
   for (int i = 0; i < BUS_LINES; i++) {
+    if (bus[i] < 0) continue;  // not connected, e.g. E on a panel that grounds it
     pinMode(bus[i], OUTPUT);
     digitalWrite(bus[i], LOW);
   }
@@ -310,7 +311,8 @@ bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
   LCD_CAM.lcd_user.lcd_dummy = 1;
   LCD_CAM.lcd_user.lcd_dummy_cyclelen = 1;
   LCD_CAM.lcd_user.lcd_cmd = 0;
-  for (int i = 0; i < BUS_LINES; i++) esp_rom_gpio_connect_out_signal(bus[i], LCD_DATA_OUT0_IDX + i, false, false);
+  for (int i = 0; i < BUS_LINES; i++)
+    if (bus[i] >= 0) esp_rom_gpio_connect_out_signal(bus[i], LCD_DATA_OUT0_IDX + i, false, false);
 
   gdma_connect(ch, GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_LCD, 0));
   gdma_strategy_config_t st = {};

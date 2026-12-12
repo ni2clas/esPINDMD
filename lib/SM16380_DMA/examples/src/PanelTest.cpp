@@ -1,7 +1,7 @@
-// PanelTest: test patterns and every layout option of the driver, changed
-// with single keys over the serial console (e.g. minicom). Each change
-// restarts the driver, which also rewrites the configuration of the chips.
-// Press h for the keys.
+// PanelTest: test patterns and every layout option of the driver, set using
+// a menu over the serial console (e.g. minicom). Each change restarts the
+// driver, which also rewrites the configuration of the chips. Enter on an
+// empty line shows the menu.
 #include <Arduino.h>
 #include <SM16380_DMA.h>
 #include <driver/gpio.h>
@@ -20,6 +20,14 @@ int busDivider = 16;
 int pattern = 0;
 int movingRow = 0;
 uint32_t movedAt = 0;
+
+// Sweep: steps through every combination of the options that decide whether
+// the panel lights up at all, SWEEP_MS each, until a key is pressed
+const int SWEEP_COUNT = 4 * 4 * 2 * 2 * 2;
+const uint32_t SWEEP_MS = 4000;
+int sweepStep = 0;
+bool sweeping = false;
+uint32_t sweptAt = 0;
 
 static const char *PATTERNS[] = {"bands",      "white",  "red",   "green", "blue",
                                  "moving row", "chips",  "rows of 8 (one at a time)"};
@@ -89,7 +97,18 @@ void restart() {
   }
   draw();
   panel.show();
-  printState();
+}
+
+// Whether bus line i (R1 G1 B1 R2 G2 B2 A B C D E LAT OE CLK) stays low with
+// this layout, so a probe finding it unchanged is no fault.
+bool unusedLine(int i) {
+  bool shift = layout.rowSelect == RowSelect::ShiftRegister;
+  if (layout.scan == 64 && layout.lanes == Lanes::First && i >= 3 && i <= 5) return true;
+  if (layout.scan == 64 && layout.lanes == Lanes::Second && i <= 2) return true;
+  if (shift && (i == 9 || i == 10)) return true;  // D, E
+  if (shift && i == 7 && layout.rowB == RowB::Low) return true;  // B
+  if (!shift && layout.scan == 32 && i == 10) return true;  // E
+  return false;
 }
 
 // Samples the levels at the pads of every bus pin while the driver runs and
@@ -126,28 +145,192 @@ void probePins() {
       continue;
     }
     Serial.printf("  %-3s GPIO %2d  %5.1f %%  %8u changes%s\r\n", NAMES[i], pins[i], 100.0 * high[i] / samples,
-                  (unsigned)changes[i], changes[i] ? "" : "  <- stuck");
+                  (unsigned)changes[i], changes[i] ? "" : unusedLine(i) ? "  (unused by this layout)" : "  <- stuck");
   }
 }
 
-void help() {
-  Serial.print(
-      "PanelTest keys:\r\n"
-      "  p  next pattern          s  scan 1/32 <-> 1/64      r  row driver binary <-> shift register\r\n"
-      "  b  next B mode           a  invert A                 l  next lane layout\r\n"
-      "  w  swap halves           g  next register set        + / -  row change clock +/- 4\r\n"
-      "  m  seamless <-> blanking d  next bus divider          c  reverse chain order\r\n"
-      "  x  rewrite the config    v  check the pin levels     h  this help    Enter  state\r\n");
+// Sets the options of combination n of the sweep, the register set and B
+// change fastest, then A, seamless and the bus divider.
+void applySweep(int n) {
+  layout.registers = (Registers)(n % 4);
+  layout.rowB = (RowB)(n / 4 % 4);
+  layout.invertA = n / 16 % 2;
+  seamless = n / 32 % 2 == 0;
+  busDivider = n / 64 % 2 ? 24 : 16;
+}
+
+void sweepTo(int n) {
+  sweepStep = (n + SWEEP_COUNT) % SWEEP_COUNT;
+  applySweep(sweepStep);
+  Serial.printf("PanelTest: sweep %d of %d\r\n", sweepStep + 1, SWEEP_COUNT);
+  restart();
+  printState();
+  sweptAt = millis();
+}
+
+// The menu: every option with its current value. An option either picks one
+// of its choices or takes a number in min..max. Options that change the
+// layout restart the driver.
+static const char *OFF_ON[] = {"off", "on"};
+static const char *SCANS[] = {"1/32", "1/64"};
+static const char *ROW_DRIVERS[] = {"binary", "shift register"};
+static const char *A_MODES[] = {"normal", "inverted"};
+static const char *UPLOADS[] = {"seamless", "blanking"};
+static const char *CHAINS[] = {"normal", "reversed"};
+
+struct Option {
+  const char *name;
+  const char *const *choices;  // nullptr: a number in min..max
+  int min, max;                // choices: max is the number of choices - 1
+  int (*get)();
+  void (*set)(int);
+  bool restarts;
+};
+
+static const Option OPTIONS[] = {
+    {"Test pattern", PATTERNS, 0, PATTERN_COUNT - 1, [] { return pattern; },
+     [](int v) {
+       pattern = v;
+       movingRow = 0;
+       draw();
+       panel.show();
+     },
+     false},
+    {"Scan lines", SCANS, 0, 1, [] { return (int)(layout.scan == 64); },
+     [](int v) {
+       layout.scan = v ? 64 : 32;
+       if (v) layout.rowSelect = RowSelect::ShiftRegister;  // 1/64 needs a shift register
+     },
+     true},
+    {"Row driver", ROW_DRIVERS, 0, 1, [] { return (int)(layout.rowSelect == RowSelect::ShiftRegister); },
+     [](int v) {
+       layout.rowSelect = v ? RowSelect::ShiftRegister : RowSelect::Binary;
+       if (!v) layout.scan = 32;  // a binary row address only reaches 32 rows
+     },
+     true},
+    {"Colour lanes (1/64)", LANES, 0, 2, [] { return (int)layout.lanes; }, [](int v) { layout.lanes = (Lanes)v; },
+     true},
+    {"Swap halves (1/64)", OFF_ON, 0, 1, [] { return (int)layout.swapHalves; },
+     [](int v) { layout.swapHalves = v; }, true},
+    {"B line (shift register)", ROW_B, 0, 3, [] { return (int)layout.rowB; }, [](int v) { layout.rowB = (RowB)v; },
+     true},
+    {"A line (shift register)", A_MODES, 0, 1, [] { return (int)layout.invertA; },
+     [](int v) { layout.invertA = v; }, true},
+    {"Register set", REGISTERS, 0, 3, [] { return (int)layout.registers; },
+     [](int v) { layout.registers = (Registers)v; }, true},
+    {"Row change clock", nullptr, MIN_ADVANCE_AT, MAX_ADVANCE_AT, [] { return layout.advanceAt; },
+     [](int v) { layout.advanceAt = v; }, true},
+    {"Upload", UPLOADS, 0, 1, [] { return (int)!seamless; }, [](int v) { seamless = !v; }, true},
+    {"Bus divider", nullptr, 12, 64, [] { return busDivider; }, [](int v) { busDivider = v; }, true},
+    {"Chain order", CHAINS, 0, 1, [] { return (int)!layout.firstShiftIsFar; },
+     [](int v) { layout.firstShiftIsFar = !v; }, true},
+};
+static const int OPTION_COUNT = sizeof(OPTIONS) / sizeof(OPTIONS[0]);
+
+int editing = -1;  // the option whose value is asked for, -1: none
+char line[16];
+int lineLen = 0;
+
+void prompt() {
+  if (editing < 0) {
+    Serial.printf("Option (1-%d, x, v, z, Enter = menu): ", OPTION_COUNT);
+    return;
+  }
+  const Option &o = OPTIONS[editing];
+  if (o.choices)
+    Serial.printf("%s (1-%d, Enter = keep): ", o.name, o.max + 1);
+  else
+    Serial.printf("%s (%d-%d, Enter = keep): ", o.name, o.min, o.max);
+}
+
+void menu() {
+  Serial.print("\r\nPanelTest menu\r\n");
+  for (int i = 0; i < OPTION_COUNT; i++) {
+    const Option &o = OPTIONS[i];
+    if (o.choices)
+      Serial.printf("  %2d  %-24s %s\r\n", i + 1, o.name, o.choices[o.get()]);
+    else
+      Serial.printf("  %2d  %-24s %d\r\n", i + 1, o.name, o.get());
+  }
+  SM16380Stats stats = panel.stats();
+  Serial.printf(
+      "   x  Rewrite the config of the chips\r\n"
+      "   v  Check the pin levels\r\n"
+      "   z  Sweep the register set, B, A, upload and bus divider (any key stops it), , and . step through it\r\n"
+      "  %u uploads, %u restarts, %u overflows\r\n",
+      (unsigned)stats.uploads, (unsigned)stats.restarts, (unsigned)stats.overflows);
+}
+
+void ask(int option) {
+  editing = option;
+  const Option &o = OPTIONS[option];
+  if (o.choices) {
+    for (int i = 0; i <= o.max; i++) Serial.printf("  %d  %s%s\r\n", i + 1, o.choices[i], i == o.get() ? "  (current)" : "");
+  } else {
+    Serial.printf("  currently %d\r\n", o.get());
+  }
+}
+
+// A line from the menu: an option number, an action, or the value of the
+// option being edited
+void handleLine() {
+  line[lineLen] = 0;
+  bool empty = lineLen == 0;
+  char *end;
+  long n = strtol(line, &end, 10);
+  bool number = !empty && *end == 0;
+  lineLen = 0;
+
+  if (editing >= 0) {
+    const Option &o = OPTIONS[editing];
+    editing = -1;
+    if (empty) {
+      menu();
+      return;
+    }
+    int v = o.choices ? n - 1 : n;
+    if (!number || v < o.min || v > o.max) {
+      Serial.print("PanelTest: not a valid value\r\n");
+      menu();
+      return;
+    }
+    o.set(v);
+    if (o.restarts) restart();
+    menu();
+    return;
+  }
+  if (empty) {
+    menu();
+  } else if (number && n >= 1 && n <= OPTION_COUNT) {
+    ask(n - 1);
+  } else if (!strcmp(line, "x")) {
+    restart();
+    menu();
+  } else if (!strcmp(line, "v")) {
+    probePins();
+  } else if (!strcmp(line, "z")) {
+    sweeping = true;
+    Serial.printf("PanelTest: sweeping %d combinations, %u s each, any key stops\r\n", SWEEP_COUNT,
+                  (unsigned)(SWEEP_MS / 1000));
+    sweepTo(sweepStep);
+    return;  // no prompt while sweeping
+  } else if (!strcmp(line, ",")) {
+    sweepTo(sweepStep - 1);
+  } else if (!strcmp(line, ".")) {
+    sweepTo(sweepStep + 1);
+  } else {
+    Serial.print("PanelTest: unknown option\r\n");
+  }
 }
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  help();
   restart();
   delay(3000);  // time for the serial console to connect
-  printState();
   probePins();
+  menu();
+  prompt();
 }
 
 void loop() {
@@ -156,78 +339,44 @@ void loop() {
     movingRow = (movingRow + (pattern == 7 ? 8 : 1)) % panel.height();
     draw();
     panel.show();
-    Serial.printf("PanelTest: %s %d\r\n", pattern == 7 ? "band" : "row", pattern == 7 ? movingRow / 8 : movingRow);
   }
+  if (sweeping && millis() - sweptAt >= SWEEP_MS) {
+    if (sweepStep + 1 < SWEEP_COUNT) {
+      sweepTo(sweepStep + 1);
+    } else {
+      sweeping = false;
+      Serial.print("PanelTest: sweep done\r\n");
+      menu();
+      prompt();
+    }
+  }
+  static char lastKey = 0;
   while (Serial.available()) {
     char key = Serial.read();
-    bool again = true;
-    switch (key) {
-      case 'p':
-        pattern = (pattern + 1) % PATTERN_COUNT;
-        movingRow = 0;
-        draw();
-        panel.show();
-        printState();
-        again = false;
-        break;
-      case 's':
-        layout.scan = layout.scan == 64 ? 32 : 64;
-        if (layout.scan == 64) layout.rowSelect = RowSelect::ShiftRegister;
-        break;
-      case 'r':
-        layout.rowSelect = layout.rowSelect == RowSelect::Binary ? RowSelect::ShiftRegister : RowSelect::Binary;
-        if (layout.rowSelect == RowSelect::Binary) layout.scan = 32;
-        break;
-      case 'b':
-        layout.rowB = (RowB)(((int)layout.rowB + 1) % 4);
-        break;
-      case 'a':
-        layout.invertA = !layout.invertA;
-        break;
-      case 'l':
-        layout.lanes = (Lanes)(((int)layout.lanes + 1) % 3);
-        break;
-      case 'w':
-        layout.swapHalves = !layout.swapHalves;
-        break;
-      case 'g':
-        layout.registers = (Registers)(((int)layout.registers + 1) % 4);
-        break;
-      case '+':
-        layout.advanceAt = min(layout.advanceAt + 4, MAX_ADVANCE_AT);
-        break;
-      case '-':
-        layout.advanceAt = max(layout.advanceAt - 4, MIN_ADVANCE_AT);
-        break;
-      case 'm':
-        seamless = !seamless;
-        break;
-      case 'd':
-        busDivider = busDivider == 16 ? 24 : busDivider == 24 ? 32 : 16;
-        break;
-      case 'c':
-        layout.firstShiftIsFar = !layout.firstShiftIsFar;
-        break;
-      case 'x':
-        break;
-      case 'v':
-        probePins();
-        again = false;
-        break;
-      case 'h':
-      case '?':
-        help();
-        again = false;
-        break;
-      case '\r':
-      case '\n':
-        printState();
-        again = false;
-        break;
-      default:
-        again = false;
-        break;
+    if (sweeping) {
+      // Any key stops the sweep and keeps the combination shown
+      sweeping = false;
+      Serial.printf("PanelTest: sweep stopped at %d of %d\r\n", sweepStep + 1, SWEEP_COUNT);
+      menu();
+      prompt();
+      lastKey = key;
+      continue;
     }
-    if (again) restart();
+    if (key == '\n' && lastKey == '\r') {  // CRLF: the line was handled at CR
+      lastKey = key;
+      continue;
+    }
+    lastKey = key;
+    if (key == '\r' || key == '\n') {
+      Serial.print("\r\n");
+      handleLine();
+      if (!sweeping) prompt();
+    } else if ((key == '\b' || key == 0x7f) && lineLen > 0) {
+      lineLen--;
+      Serial.print("\b \b");
+    } else if (key >= ' ' && key < 0x7f && lineLen < (int)sizeof(line) - 1) {
+      line[lineLen++] = key;
+      Serial.print(key);  // echo, the console doesn't
+    }
   }
 }
