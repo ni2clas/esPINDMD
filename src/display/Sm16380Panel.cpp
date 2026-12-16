@@ -84,6 +84,7 @@ bool Sm16380Panel::begin(const PanelConfig& config) {
   layout.rowB = row_b == ROW_B_PULSE   ? sm16380::RowB::Pulse
                 : row_b == ROW_B_HIGH  ? sm16380::RowB::High
                 : row_b == ROW_B_SHORT ? sm16380::RowB::Short
+                : row_b == ROW_B_LATCH ? sm16380::RowB::Latch
                                        : sm16380::RowB::Low;
   layout.invertA = config.row_a_inverted;
   std::string registers =

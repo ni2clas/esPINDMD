@@ -32,7 +32,7 @@ uint32_t sweptAt = 0;
 static const char *PATTERNS[] = {"bands",      "white",  "red",   "green", "blue",
                                  "moving row", "chips",  "rows of 8 (one at a time)"};
 static const int PATTERN_COUNT = sizeof(PATTERNS) / sizeof(PATTERNS[0]);
-static const char *ROW_B[] = {"low", "pulse", "high", "short"};
+static const char *ROW_B[] = {"low", "pulse", "high", "short", "latch"};
 static const char *LANES[] = {"split", "first", "second"};
 static const char *REGISTERS[] = {"default", "hx6158", "hx6158h", "uniform"};
 
@@ -87,11 +87,38 @@ void printState() {
       (unsigned)stats.restarts, (unsigned)stats.overflows);
 }
 
+// Which HUB75 row line (A..E) carries each row driver signal of a shift
+// register: the row clock (sent as A), the token (sent as C) and B. Panels
+// route them differently; the remaining lines are held low as D and E.
+static const char *HUB_LINES[] = {"A", "B", "C", "D", "E"};
+int rowClockLine = 0, rowDataLine = 2, rowBLine = 1;
+
+SM16380Pins mappedPins() {
+  int8_t gpio[5] = {PINS.a, PINS.b, PINS.c, PINS.d, PINS.e};
+#if defined(ARDUINO_ADAFRUIT_MATRIXPORTAL_ESP32S3)
+  gpio[4] = 21;  // E, reaches the panel only with the address E jumper closed
+#endif
+  SM16380Pins p = PINS;
+  int8_t *role[5] = {&p.a, &p.c, &p.b, &p.d, &p.e};  // clock, token, B, then the rest
+  int line[3] = {rowClockLine, rowDataLine, rowBLine};
+  bool used[5] = {};
+  for (int i = 0; i < 3; i++) {
+    *role[i] = used[line[i]] ? -1 : gpio[line[i]];
+    used[line[i]] = true;
+  }
+  for (int i = 3, l = 0; i < 5; i++) {
+    while (l < 5 && used[l]) l++;
+    *role[i] = l < 5 ? gpio[l] : -1;
+    if (l < 5) used[l] = true;
+  }
+  return p;
+}
+
 void restart() {
   panel.end();
   panel.setSeamless(seamless);
   panel.setBusDivider(busDivider);
-  if (!panel.begin(PINS, layout)) {
+  if (!panel.begin(mappedPins(), layout)) {
     Serial.print("PanelTest: begin() refused this layout, see the log level ERROR output\r\n");
     return;
   }
@@ -117,8 +144,8 @@ bool unusedLine(int i) {
 // changes is stuck, e.g. not driven or shorted.
 void probePins() {
   static const char *NAMES[] = {"R1", "G1", "B1", "R2", "G2", "B2", "A", "B", "C", "D", "E", "LAT", "OE", "CLK"};
-  const int8_t pins[] = {PINS.r1, PINS.g1, PINS.b1, PINS.r2, PINS.g2, PINS.b2, PINS.a,
-                         PINS.b,  PINS.c,  PINS.d,  PINS.e,  PINS.lat, PINS.oe, PINS.clk};
+  const SM16380Pins P = mappedPins();
+  const int8_t pins[] = {P.r1, P.g1, P.b1, P.r2, P.g2, P.b2, P.a, P.b, P.c, P.d, P.e, P.lat, P.oe, P.clk};
   const int n = sizeof(pins) / sizeof(pins[0]);
   Serial.print("PanelTest: checking the pin levels...\r\n");
   for (int i = 0; i < n; i++)
@@ -177,6 +204,7 @@ static const char *ROW_DRIVERS[] = {"binary", "shift register"};
 static const char *A_MODES[] = {"normal", "inverted"};
 static const char *UPLOADS[] = {"seamless", "blanking"};
 static const char *CHAINS[] = {"normal", "reversed"};
+static const char *REG_CMD_POS[] = {"over last bits", "after data"};
 
 struct Option {
   const char *name;
@@ -212,7 +240,7 @@ static const Option OPTIONS[] = {
      true},
     {"Swap halves (1/64)", OFF_ON, 0, 1, [] { return (int)layout.swapHalves; },
      [](int v) { layout.swapHalves = v; }, true},
-    {"B line (shift register)", ROW_B, 0, 3, [] { return (int)layout.rowB; }, [](int v) { layout.rowB = (RowB)v; },
+    {"B line (shift register)", ROW_B, 0, 4, [] { return (int)layout.rowB; }, [](int v) { layout.rowB = (RowB)v; },
      true},
     {"A line (shift register)", A_MODES, 0, 1, [] { return (int)layout.invertA; },
      [](int v) { layout.invertA = v; }, true},
@@ -224,6 +252,17 @@ static const Option OPTIONS[] = {
     {"Bus divider", nullptr, 12, 64, [] { return busDivider; }, [](int v) { busDivider = v; }, true},
     {"Chain order", CHAINS, 0, 1, [] { return (int)!layout.firstShiftIsFar; },
      [](int v) { layout.firstShiftIsFar = !v; }, true},
+    {"Row clock on line", HUB_LINES, 0, 4, [] { return rowClockLine; }, [](int v) { rowClockLine = v; }, true},
+    {"Row data on line", HUB_LINES, 0, 4, [] { return rowDataLine; }, [](int v) { rowDataLine = v; }, true},
+    {"Row B on line", HUB_LINES, 0, 4, [] { return rowBLine; }, [](int v) { rowBLine = v; }, true},
+    {"All rows on (row test)", OFF_ON, 0, 1, [] { return (int)layout.allRows; },
+     [](int v) { layout.allRows = v; }, true},
+    {"Row driver register cmd", nullptr, 0, sm16380::ROW_REG_MAX_CMD, [] { return layout.rowRegCmd; },
+     [](int v) { layout.rowRegCmd = v; }, true},
+    {"Register cmd B position", REG_CMD_POS, 0, 1, [] { return (int)!layout.rowRegOverlap; },
+     [](int v) { layout.rowRegOverlap = !v; }, true},
+    {"Row driver register", nullptr, 0, 255, [] { return (int)layout.rowReg; },
+     [](int v) { layout.rowReg = v; }, true},
 };
 static const int OPTION_COUNT = sizeof(OPTIONS) / sizeof(OPTIONS[0]);
 

@@ -66,6 +66,17 @@ struct SM16380Layout {
   // whether A idles high with low pulses.
   sm16380::RowB rowB = sm16380::RowB::Low;
   bool invertA = false;
+  // Test of a shift-register row driver: C stays high, so every shift adds a
+  // token and after one pass all rows are on at once, each showing a blend
+  // of the picture. Shows whether the column chips light LEDs at all.
+  bool allRows = false;
+  // SM5368 register write with the config: the A pulses with B high that
+  // store it (0 = no write, up to 16), B over the last data bits or after
+  // them, and the value (NovaStar's default 0x28, bits 2-5 blanking voltage).
+  // The command format is a guess, see extras/README.md.
+  int rowRegCmd = 0;
+  bool rowRegOverlap = true;
+  uint8_t rowReg = 0x28;
   sm16380::Registers registers = sm16380::Registers::Default;
 };
 

@@ -166,7 +166,7 @@ const char* const SCAN_OPTIONS[] = {"32", "64", nullptr};
 const char* const LANES_OPTIONS[] = {matrix::LANES_SPLIT, matrix::LANES_FIRST,
                                      matrix::LANES_SECOND, nullptr};
 const char* const ROW_B_OPTIONS[] = {matrix::ROW_B_LOW, matrix::ROW_B_PULSE,
-                                     matrix::ROW_B_HIGH, matrix::ROW_B_SHORT,
+                                     matrix::ROW_B_HIGH, matrix::ROW_B_SHORT, matrix::ROW_B_LATCH,
                                      nullptr};
 const char* const REGISTERS_OPTIONS[] = {
     matrix::REGISTERS_DEFAULT, matrix::REGISTERS_HX6158,
@@ -205,7 +205,7 @@ Setting all[] = {
   {"display/matrix/sm16380/lanes", &matrix::sm16380_lanes, 1, 8, MATRIX, "SM16380 driver, 1/64 scan: split if R1 G1 B1 drive the left and R2 G2 B2 the right half of each panel, first or second if R1 G1 B1 or R2 G2 B2 drive the full width. Try first or second if only the first panel shows a picture.", nullptr, nullptr, nullptr, LANES_OPTIONS},
   {"display/matrix/sm16380/registers", &matrix::sm16380_registers, 1, 8, MATRIX, "SM16380 driver: register set of the chips, default (1/32 panels), hx6158 or hx6158h (P2.5 1/64 panels with these row drivers), or uniform (the red values of default for all colours, if green and blue stay dark)", nullptr, nullptr, nullptr, REGISTERS_OPTIONS},
   {"display/matrix/sm16380/row_shift", &matrix::sm16380_row_shift, matrix::ROW_SHIFT_MIN, matrix::ROW_SHIFT_MAX, MATRIX, "SM16380 driver: clock of a row (of 232) at which the next row is selected, 204 by default. Shift register row drivers get their A pulse in the middle of the clocks left until the next row starts."},
-  {"display/matrix/sm16380/row_b", &matrix::sm16380_row_b, 1, 8, MATRIX, "SM16380 driver, shift register row drivers: B low all the time (low, default), pulsed from 2 clocks before A until A ends (pulse), high all the time (high), or high for 2 clocks with a 1-clock A pulse on the second, all falling together (short, as other HUB75 libraries drive the SM5368), as some row drivers need. The SM5368 uses B as its OE (command) input, which idles high.", nullptr, nullptr, nullptr, ROW_B_OPTIONS},
+  {"display/matrix/sm16380/row_b", &matrix::sm16380_row_b, 1, 8, MATRIX, "SM16380 driver, shift register row drivers: B low all the time (low, default), pulsed from 2 clocks before A until A ends (pulse), high all the time (high), or high for 2 clocks with a 1-clock A pulse on the second, all falling together (short, as other HUB75 libraries drive the SM5368), or high from 2 clocks before A until 2 clocks after it (latch, as DMD_STM32 drives the SM5368), as some row drivers need. The SM5368 uses B as its OE (command) input, which idles high.", nullptr, nullptr, nullptr, ROW_B_OPTIONS},
   {"display/matrix/sm16380/row_a_inverted", &matrix::sm16380_row_a_inverted, 0, 1, MATRIX, "SM16380 driver, shift register row drivers: A idles high and pulses low (on) instead of idling low (off). The SM5368 uses A as its DCLK input, which idles high."},
   {"display/matrix/sm16380/seamless", &matrix::sm16380_seamless, 0, 1, MATRIX, "SM16380 driver: keep the panel lit while a picture is uploaded (on, default) or blank it for each upload, which also resyncs the rows of the panel (off)"},
   {"display/matrix/sm16380/swap_halves", &matrix::sm16380_swap_halves, 0, 1, MATRIX, "SM16380 driver: swap the left and right half of each panel with 1/64 scan"},

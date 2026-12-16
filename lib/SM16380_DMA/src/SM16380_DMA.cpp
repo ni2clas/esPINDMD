@@ -234,6 +234,10 @@ bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
   enc_.advanceAt = layout.advanceAt;
   enc_.rowB = layout.rowB;
   enc_.invertA = layout.invertA;
+  enc_.allRows = layout.allRows;
+  enc_.rowRegCmd = layout.rowRegCmd < 0 ? 0 : layout.rowRegCmd > sm16380::ROW_REG_MAX_CMD ? sm16380::ROW_REG_MAX_CMD : layout.rowRegCmd;
+  enc_.rowRegOverlap = layout.rowRegOverlap;
+  enc_.rowReg = layout.rowReg;
   enc_.registers = layout.registers;
   enc_.firstShiftIsFar = layout.firstShiftIsFar;
   enc_.setLayout(layout.panelsX, layout.panelsY, layout.first, layout.snake);
@@ -245,8 +249,10 @@ bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
   // Config: 32 registers, each ~34 clocks plus six words through the whole
   // chain (padded to 64 bytes); the pauses are shared (buildConfig).
   size_t regWords = (size_t)(40 + 6 * (chips * 16 + 8)) * enc_.cfgK() + 32;
-  size_t cfgWords = 32 * regWords;
-  int cfgDesc = 32 * ((int)(regWords * 2 / DESC_BYTES) + 2 + pauseDescs());
+  // plus the SM5368 register write in front of register 0
+  size_t rowRegWords = (size_t)enc_.rowRegClks() * enc_.cfgK();
+  size_t cfgWords = 32 * regWords + rowRegWords;
+  int cfgDesc = 32 * ((int)(regWords * 2 / DESC_BYTES) + 2 + pauseDescs()) + (int)(rowRegWords * 2 / DESC_BYTES) + 2;
   // Upload: every chip's 16 bits for all rows x 16 slots, plus up to a pass of padding.
   size_t upWords = (enc_.uploadClks() + enc_.scanClks() + 64) * enc_.upK;
   // Scan: every row distinct with a binary row address, a few with a shift register

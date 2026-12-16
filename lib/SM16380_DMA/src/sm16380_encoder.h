@@ -56,8 +56,11 @@ constexpr int LOOK_BEHIND = 28;  // default gap: the next row is selected this m
 constexpr int OE_CLKS = 4;
 // Shift-register row drivers
 constexpr int SHIFT_A_CLKS = 5;   // A pulse shifting the token on by one row
-constexpr int SHIFT_B_LEAD = 2;   // RowB::Pulse: B rises this many clocks before A
+constexpr int SHIFT_B_LEAD = 2;   // RowB::Pulse and Latch: B rises this many clocks before A
+constexpr int SHIFT_B_TRAIL = 2;  // RowB::Latch: B falls this many clocks after A
 constexpr int FLUSH_PERIOD = 10;  // clocks per shift while flushing the row driver
+constexpr int ROW_REG_BIT_CLKS = 4;  // SM5368 register write: clocks per bit (C set, then A for the last 2)
+constexpr int ROW_REG_MAX_CMD = 16;  // most A pulses of the register command
 // The range of advanceAt: after the OE pulse, and a gap that fits the pulses.
 constexpr int MIN_ADVANCE_AT = 8, MAX_ADVANCE_AT = ROW_CLKS - 12;
 
@@ -79,7 +82,10 @@ enum class Lanes : uint8_t { Split, First, Second };
 // all the time, or Short: B high for 2 clocks, A high on the second, C (the
 // token) on both, all falling together, as ESP32-HUB75-MatrixPanel-DMA and
 // esp-hub75 drive the SM5368.
-enum class RowB : uint8_t { Low, Pulse, High, Short };
+// Latch: B rises 2 clocks before A and falls 2 clocks after A has fallen,
+// with C held for all of it, as DMD_STM32 drives the SM5368 (its OE latches
+// the shift register into the outputs when it falls).
+enum class RowB : uint8_t { Low, Pulse, High, Short, Latch };
 // Register sets of the chips, see CFG below. Uniform: the red values of the
 // default set for all three colours, for panels whose green and blue chips
 // stay dark with their own values.
@@ -155,6 +161,14 @@ class Encoder {
   bool swapHalves = false;  // 1/64 split: R1 G1 B1 the right half instead of the left
   RowB rowB = RowB::Low;
   bool invertA = false;  // shift-register row drivers: A idles high, pulses low
+  bool allRows = false;  // shift-register row drivers, test: C stays high, every shift adds a token
+  // SM5368 register write, sent with the config (see rowRegWrite). rowRegCmd:
+  // A pulses with B high that store it, 0 = no write. rowRegOverlap: B is high
+  // over the last rowRegCmd bits of the data (as LAT for the SM16380), else
+  // over that many extra pulses after it.
+  int rowRegCmd = 0;
+  bool rowRegOverlap = true;
+  uint8_t rowReg = 0x28;  // NovaStar's default: blanking voltage level 11
   int advanceAt = ROW_CLKS - LOOK_BEHIND;  // clock of the row at which the next row is selected
   Registers registers = Registers::Default;
 
@@ -232,6 +246,7 @@ class Encoder {
   }
   void configReg(int i) {
     uint16_t scan = 0x0200 | (rows - 1);
+    if (i == 0) rowRegWrite();
     if (i == 0) {
       writeReg(scan, scan, scan);
     } else if (registers == Registers::Uniform) {
@@ -243,6 +258,38 @@ class Encoder {
     }
   }
   static constexpr int CONFIG_PAUSE_WORDS = 2016 * 10;  // ~2 ms at the default 10 M words/s (the DMA driver scales it)
+
+  // SM5368 register write: rowReg to every row driver of the cascade (8 rows
+  // each, so rows / 8 chips), MSB first on C, each bit clocked in by A, B
+  // low; B high over the last rowRegCmd pulses is the store command. The
+  // command format is not documented: NovaStar's software writes this 8-bit
+  // register (bits 2-5: blanking voltage, default 0x28), the waveform is a
+  // guess modelled on the SM16380's LAT commands. The chain then holds
+  // register bits until the next held-OE upload flushes it.
+  int rowRegClks() const {
+    if (rowSelect != RowSelect::ShiftRegister || rowRegCmd <= 0) return 0;
+    return (rows + (rowRegOverlap ? 0 : rowRegCmd)) * ROW_REG_BIT_CLKS + 2 * ROW_REG_BIT_CLKS;
+  }
+  void rowRegWrite() {
+    if (!rowRegClks()) return;
+    const uint16_t aIdle = invertA ? BUS_A : 0;
+    const int bits = rows, total = bits + (rowRegOverlap ? 0 : rowRegCmd);
+    const int cmd = rowRegCmd < total ? rowRegCmd : total;
+    auto hold = [&](uint16_t l, int n) {
+      lines = (lines & ~(BUS_ADDR | BUS_RGB)) | l;
+      while (n-- > 0) clk(false);
+    };
+    hold(aIdle, ROW_REG_BIT_CLKS);
+    for (int i = 0; i < total; i++) {
+      uint16_t l = aIdle;
+      if (i < bits && (rowReg >> (7 - i % 8) & 1)) l |= BUS_C;
+      if (i >= total - cmd) l |= BUS_B;
+      hold(l, ROW_REG_BIT_CLKS / 2);
+      hold(l ^ BUS_A, ROW_REG_BIT_CLKS / 2);
+    }
+    hold(aIdle, ROW_REG_BIT_CLKS);
+    lines = (lines & ~BUS_ADDR) | rowIdle();
+  }
 
   // Clocks of an upload's pixel data.
   size_t uploadClks() const { return (size_t)rows * 16 * chainChips * 16; }
@@ -383,42 +430,44 @@ class Encoder {
   void setRow(int row) { lines = (lines & ~BUS_ADDR) | (row << BUS_ADDR_SHIFT); }
 
   // The row driver lines between pulses.
-  uint16_t rowIdle() const { return (invertA ? BUS_A : 0) | (rowB == RowB::High ? BUS_B : 0); }
+  uint16_t rowIdle() const {
+    return (invertA ? BUS_A : 0) | (rowB == RowB::High ? BUS_B : 0) | (allRows ? BUS_C : 0);
+  }
 
   // Shift-register row driver lines at clock b of the gap before the OE
   // pulse (b < 0: before the gap). The A pulse is centred in the gap, C
   // covers it with a clock to spare on both sides on the change to row 0.
   uint16_t shiftLines(int b, bool wrapped) const {
-    return (shiftPulses(b, wrapped) ^ (invertA ? BUS_A : 0)) | (rowIdle() & BUS_B);
+    return (shiftPulses(b, wrapped) ^ (invertA ? BUS_A : 0)) | (rowIdle() & (BUS_B | BUS_C));
   }
   uint16_t shiftPulses(int b, bool wrapped) const {
     if (b < 0) return 0;
     if (rowB == RowB::Short) return shortPulse(b - (ROW_CLKS - advanceAt) / 2, wrapped);
-    int a0 = (ROW_CLKS - advanceAt - SHIFT_A_CLKS) / 2, a1 = a0 + SHIFT_A_CLKS;
-    int b0 = rowB == RowB::Pulse ? a0 - SHIFT_B_LEAD : a0;
-    uint16_t l = 0;
-    if (b >= a0 && b < a1) l |= BUS_A;
-    if (rowB == RowB::Pulse && b >= b0 && b < a1) l |= BUS_B;
-    if (wrapped && b >= b0 - 1 && b < a1 + 1) l |= BUS_C;
-    return l;
+    int a0 = (ROW_CLKS - advanceAt - SHIFT_A_CLKS) / 2;
+    return pulseLines(b, a0, wrapped);
   }
 
   // Shift-register row driver lines at clock f of a held-OE upload: rows
   // shifts with C low clear the chain, one more with C high loads the token
   // for row 0. Then the lines idle until the scan starts.
   uint16_t flushLines(int f) const {
-    return (flushPulses(f) ^ (invertA ? BUS_A : 0)) | (rowIdle() & BUS_B);
+    return (flushPulses(f) ^ (invertA ? BUS_A : 0)) | (rowIdle() & (BUS_B | BUS_C));
   }
   uint16_t flushPulses(int f) const {
     int k = f / FLUSH_PERIOD, w = f % FLUSH_PERIOD;
     if (k > rows) return 0;
     if (rowB == RowB::Short) return shortPulse(w - 4, k == rows);
-    int a0 = 3, a1 = a0 + SHIFT_A_CLKS;
-    int b0 = rowB == RowB::Pulse ? a0 - SHIFT_B_LEAD : a0;
+    return pulseLines(w, 3, k == rows);
+  }
+  // A pulse from clock a0, with B and C around it as rowB says, at clock t.
+  uint16_t pulseLines(int t, int a0, bool token) const {
+    int a1 = a0 + SHIFT_A_CLKS;
+    bool lead = rowB == RowB::Pulse || rowB == RowB::Latch;
+    int b0 = lead ? a0 - SHIFT_B_LEAD : a0, b1 = rowB == RowB::Latch ? a1 + SHIFT_B_TRAIL : a1;
     uint16_t l = 0;
-    if (w >= a0 && w < a1) l |= BUS_A;
-    if (rowB == RowB::Pulse && w >= b0 && w < a1) l |= BUS_B;
-    if (k == rows && w >= b0 - 1 && w < a1 + 1) l |= BUS_C;
+    if (t >= a0 && t < a1) l |= BUS_A;
+    if (lead && t >= b0 && t < b1) l |= BUS_B;
+    if (token && t >= b0 - 1 && t < b1 + 1) l |= BUS_C;
     return l;
   }
   // RowB::Short at clock t of the pulse: B and C (with the token) at 0 and 1,

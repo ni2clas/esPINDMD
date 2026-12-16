@@ -60,8 +60,16 @@ Changes compared to upstream 0.1.0:
   restarted with other settings.
 - With the default layout (1/32 scan, binary row address) the words sent are
   unchanged from upstream.
-- Only the source code is kept, the examples, tests, protocol notes and the
-  Arduino IDE metadata (`library.properties`) are removed.
+- The upstream examples, tests, protocol notes and the Arduino IDE metadata
+  (`library.properties`) are removed. `examples` holds esPINDMD's own examples
+  (`Basic` and the panel test with a serial menu).
+- `RowB::Latch`: B rises 2 clocks before A and falls 2 clocks after it, with C
+  held, as DMD_STM32 drives the SM5368. `SM16380Layout::allRows` holds C high
+  so every shift adds a token and all rows of a shift-register row driver are
+  on at once, a test of the row driver.
+- The bring-up of a P2.5 128x64 panel with SM16380SH and SM5368PS chips, what
+  was measured and what is still open, is documented in
+  [extras/README.md](extras/README.md).
 - The Adafruit Matrix Portal S3 is supported using `SM16380Pins::matrixPortalS3()`,
   its HUB75 connector and level shifters are on the board, so it is used to
   develop the driver without wiring problems. The examples build for it with

@@ -67,6 +67,7 @@ constexpr const char* ROW_B_LOW = "low";
 constexpr const char* ROW_B_PULSE = "pulse";
 constexpr const char* ROW_B_HIGH = "high";
 constexpr const char* ROW_B_SHORT = "short";
+constexpr const char* ROW_B_LATCH = "latch";
 inline std::string sm16380_row_b = ROW_B_LOW;
 inline bool sm16380_row_a_inverted = false;
 // SM16380 driver: keep the panel scanning while a picture is uploaded
