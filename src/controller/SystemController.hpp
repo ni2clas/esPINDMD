@@ -37,8 +37,8 @@
 #include "storage/Sd.hpp"
 #include "update/Ota.hpp"
 
-// Time each application is shown
-constexpr uint32_t SHOW_APPLICATION_MS = 5000;
+// Interval for checking if the shown time or date changed
+constexpr uint32_t SHOW_REFRESH_MS = 50;
 // Time without further changes before the configuration gets saved
 constexpr uint32_t SAVE_DELAY_MS = 5000;
 // Number of indexed GIFs between two updates of the progress on the matrix
@@ -98,6 +98,9 @@ class SystemController {
   uint32_t _matrix_changed_at = 0;
   // Set by the system task to stop the renderer, e.g. before a deep sleep
   std::atomic<bool> _render_paused{false};
+  // The renderer cleared the matrix as nothing is shown, e.g. the time and
+  // the date are skipped and there are no GIFs. Only used by the renderer.
+  bool _render_blank = false;
   // Statistics of the renderer, frames taking longer than their duration
   // to decode and draw are late, which shows as stutter
   std::atomic<uint32_t> _rendered_frames{0};
@@ -108,7 +111,8 @@ class SystemController {
   uint32_t _sleep_checked_at = 0;
 
   bool displayGif(const String& filename);
-  void wait(uint32_t ms);
+  bool show(const uint16_t& seconds, const char* format,
+            void (*print)(const String&));
   bool keepRendering();
   void runUpdate();
   void setupI2c();

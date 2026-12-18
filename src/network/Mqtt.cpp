@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "application/Clock.hpp"
 #include "application/Sleep.hpp"
 #include "controller/MemoryTrace.hpp"
 #include "network/TrustStore.hpp"
@@ -201,6 +202,10 @@ void Mqtt::begin(const std::string& hostname) {
   _sleep_start_command_topic = base + "/sleep/start/set";
   _sleep_end_state_topic = base + "/sleep/end/state";
   _sleep_end_command_topic = base + "/sleep/end/set";
+  _show_time_state_topic = base + "/show/time/state";
+  _show_time_command_topic = base + "/show/time/set";
+  _show_date_state_topic = base + "/show/date/state";
+  _show_date_command_topic = base + "/show/date/set";
 
   if (tls) {
     _tls_error = !setupTls();
@@ -287,6 +292,10 @@ bool Mqtt::connect() {
     _mqtt_client.subscribe(_sleep_start_command_topic.c_str());
     _mqtt_client.subscribe(_sleep_end_command_topic.c_str());
   }
+  if (_handlers.get_show_times) {
+    _mqtt_client.subscribe(_show_time_command_topic.c_str());
+    _mqtt_client.subscribe(_show_date_command_topic.c_str());
+  }
   publishLightState();
   publishUpdateState();
   publishGifOrderState();
@@ -295,6 +304,7 @@ bool Mqtt::connect() {
   publishTimeSource();
   publishRtcTemperature();
   publishSleepState();
+  publishShowTimeState();
   return true;
 }
 
@@ -405,6 +415,54 @@ void Mqtt::publishDiscovery() {
   publishLightSensorDiscovery(prefix);
   publishClockDiscovery(prefix);
   publishSleepDiscovery(prefix);
+  publishShowTimeDiscovery(prefix);
+}
+
+/**
+ * Function used to publish the discovery of the show times of the time and
+ * the date as number entities, see
+ * https://www.home-assistant.io/integrations/number.mqtt/
+ */
+void Mqtt::publishShowTimeDiscovery(const std::string& prefix) {
+  if (!_handlers.get_show_times) return;
+  struct ShowEntity {
+    const char* key;
+    const char* name;
+    const char* icon;
+    const std::string& state_topic;
+    const std::string& command_topic;
+  };
+  const ShowEntity entities[] = {
+      {"show_time", "Time duration", "mdi:clock-outline",
+       _show_time_state_topic, _show_time_command_topic},
+      {"show_date", "Date duration", "mdi:calendar", _show_date_state_topic,
+       _show_date_command_topic},
+  };
+  for (const ShowEntity& entity : entities) {
+    JsonDocument number;
+    addDevice(number);
+    number["name"] = entity.name;
+    number["unique_id"] = _node_id + "_" + entity.key;
+    number["entity_category"] = "config";
+    number["icon"] = entity.icon;
+    number["device_class"] = "duration";
+    number["unit_of_measurement"] = "s";
+    number["mode"] = "box";
+    number["min"] = application::clock::SHOW_MIN_S;
+    number["max"] = application::clock::SHOW_MAX_S;
+    number["step"] = 1;
+    number["availability_topic"] = _availability_topic;
+    number["state_topic"] = entity.state_topic;
+    number["command_topic"] = entity.command_topic;
+    std::string payload;
+    serializeJson(number, payload);
+    if (!_mqtt_client.publish(
+            (prefix + "/number/" + _node_id + "/" + entity.key + "/config")
+                .c_str(),
+            payload.c_str(), true)) {
+      Serial.printf("MQTT: Failed to publish %s discovery!\r\n", entity.name);
+    }
+  }
 }
 
 /**
@@ -640,6 +698,15 @@ void Mqtt::publishSleepState() {
   _mqtt_client.publish(_sleep_end_state_topic.c_str(), state.end.c_str(), true);
 }
 
+void Mqtt::publishShowTimeState() {
+  if (!_mqtt_client.connected() || !_handlers.get_show_times) return;
+  ShowTimes times = _handlers.get_show_times();
+  _mqtt_client.publish(_show_time_state_topic.c_str(),
+                       std::to_string(times.time_s).c_str(), true);
+  _mqtt_client.publish(_show_date_state_topic.c_str(),
+                       std::to_string(times.date_s).c_str(), true);
+}
+
 void Mqtt::publishGifOrderState() {
   if (!_mqtt_client.connected()) return;
   const char* state =
@@ -757,6 +824,21 @@ void Mqtt::onMessage(char* topic, uint8_t* payload, size_t length) {
     }
     // Confirm the state, this also resets an invalid input
     publishSleepState();
+  } else if ((_show_time_command_topic == topic ||
+              _show_date_command_topic == topic) &&
+             _handlers.on_show_time) {
+    // Home Assistant sends whole numbers as e.g. "30" or "30.0"
+    std::string text(reinterpret_cast<char*>(payload), length);
+    char* end = nullptr;
+    float seconds = strtof(text.c_str(), &end);
+    bool number = !text.empty() && *end == '\0' && std::isfinite(seconds) &&
+                  seconds == std::floor(seconds);
+    if (!number || !_handlers.on_show_time(_show_date_command_topic == topic,
+                                           static_cast<int32_t>(seconds))) {
+      Serial.printf("MQTT: Invalid show time: %s\r\n", text.c_str());
+    }
+    // Confirm the state, this also resets an invalid input
+    publishShowTimeState();
   }
 }
 
