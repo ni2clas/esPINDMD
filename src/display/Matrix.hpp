@@ -29,6 +29,10 @@
 
 namespace display::matrix {
 
+// Title of problems of the matrix, e.g. a driver failing to start because
+// of its settings, shown in the web interface
+constexpr const char* PROBLEM = "Matrix";
+
 constexpr const char* DRIVER_HUB75 = "hub75";
 constexpr const char* DRIVER_SM16380 = "sm16380";
 

@@ -48,6 +48,11 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 }
 .banner.show { display: flex; }
 .banner span { flex: 1; }
+/* Problems reported by the device, e.g. a driver that failed to start */
+.banner.bad { border-color: var(--bad); color: var(--text); align-items: flex-start; }
+.banner ul { flex: 1; margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.banner li::marker { color: var(--bad); }
+.banner .age { color: var(--muted); font-size: 13px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
 .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
@@ -144,6 +149,7 @@ header .link { color: var(--muted); font-size: 13px; }
   <button class="secondary" id="logout">Log out</button>
 </header>
 <main>
+  <div class="banner bad" id="problems-banner" role="alert"><ul id="problems"></ul></div>
   <div class="banner" id="reboot-banner">
     <span>Some changes take effect after a reboot.</span>
     <button id="reboot-now">Reboot now</button>
@@ -349,6 +355,7 @@ let rebootRequired = false;
 function render(s) {
   $("meta").textContent = `${s.device.hostname} · ${s.device.version} (${s.device.environment})`;
   setRebootRequired(s.device.reboot_required);
+  renderProblems(s.problems || []);
 
   if (!editing) {
     $("power").checked = s.display.on;
@@ -374,7 +381,7 @@ function render(s) {
     ["MQTT", !s.mqtt.enabled ? "Disabled" : s.mqtt.connected ? "Connected" : "Disconnected",
       !s.mqtt.enabled ? "" : s.mqtt.connected ? "ok" : "bad"],
     s.mqtt.enabled && (!s.mqtt.tls ? ["MQTT security", "Unencrypted", "warn"]
-      : s.mqtt.tls_error ? ["MQTT security", "Certificate error, see log", "bad"]
+      : s.mqtt.tls_error ? ["MQTT security", "Certificate error, see above", "bad"]
       : ["MQTT security", "TLS, " + s.mqtt.trust + (s.mqtt.client_certificate ? ", client certificate" : ""), "ok"]),
   ]);
   const light = !s.light.connected ? ["Not connected", ""] : !s.light.responding ? ["Not responding", "bad"]
@@ -415,6 +422,15 @@ function render(s) {
   const fingerprint = el("dd", { className: "fingerprint", textContent: s.web.certificate_fingerprint });
   $("s-device").append(el("dt", { textContent: "Certificate" }), el("dd", { textContent: s.web.certificate_algorithm }),
     el("dt", { textContent: "Fingerprint (SHA-256)" }), fingerprint);
+}
+
+// Problems stay until the device resolves them, e.g. after fixing a setting
+function renderProblems(problems) {
+  $("problems-banner").classList.toggle("show", problems.length > 0);
+  $("problems").replaceChildren(...problems.map((p) => el("li", {}, [
+    el("strong", { textContent: p.title + ": " }), p.message,
+    el("span", { className: "age", textContent: ` · ${p.age < 60 ? "just now" : duration(p.age) + " ago"}` }),
+  ])));
 }
 
 async function poll() {
@@ -660,7 +676,12 @@ $("settings-save").onclick = async () => {
     }
     for (const [path, value] of kept) changes.set(path, value);
     updateSaveBar();
-    if (!failed) toast(result.saved ? "Saved" : "Applied, but saving failed");
+    if (!failed) toast(result.saved ? "Saved" : "Applied, but saving failed, see above");
+    // Shows problems caused by the changes right away, e.g. a matrix driver
+    // failing to start, which restarts a moment after saving
+    const refresh = () => api("/api/state").then(render).catch(() => {});
+    refresh();
+    setTimeout(refresh, 1500);
     if (!failed && (sent["network/web/password"] !== undefined || sent["network/web/username"] !== undefined)) {
       toast("Saved, log in with the new credentials");
     }

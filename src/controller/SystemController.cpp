@@ -17,6 +17,7 @@
 #include "SystemController.hpp"
 
 #include "controller/MemoryTrace.hpp"
+#include "controller/Problems.hpp"
 #include "update/Version.hpp"
 
 /**
@@ -680,6 +681,17 @@ void SystemController::fillState(JsonObject state) {
   render["frames"] = _rendered_frames.load();
   render["late"] = _late_frames.load();
   render["max_late_ms"] = _max_late_ms.load();
+
+  // Shown in the web interface until they are resolved
+  JsonArray problems = state["problems"].to<JsonArray>();
+  uint32_t now = millis();
+  for (const controller::problems::Problem& problem :
+       controller::problems::list()) {
+    JsonObject entry = problems.add<JsonObject>();
+    entry["title"] = problem.title;
+    entry["message"] = problem.message;
+    entry["age"] = (now - problem.since_ms) / 1000;
+  }
 
   JsonObject wifi = state["wifi"].to<JsonObject>();
   wifi["connected"] = WiFi.status() == WL_CONNECTED;

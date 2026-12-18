@@ -52,6 +52,10 @@ constexpr uint32_t DOWNLOAD_TIMEOUT_MS = 15000;
 // to detect a release that was rolled back
 constexpr const char* NVS_NAMESPACE = "espindmd_ota";
 constexpr const char* NVS_KEY_INSTALLED = "installed";
+// Titles of problems shown in the web interface, kept apart so a later
+// successful check doesn't hide a failed installation
+constexpr const char* CHECK_PROBLEM = "Update check";
+constexpr const char* INSTALL_PROBLEM = "Update install";
 
 /**
  * Release information from the manifest for the running board
@@ -95,6 +99,10 @@ class Ota {
   std::atomic<bool> _installing{false};
   int8_t _progress = -1;
   uint32_t _last_check = 0;
+  // Why the last check or installation failed, see fail()
+  std::string _error;
+
+  void fail(const char* format, ...) __attribute__((format(printf, 2, 3)));
 
   bool get(const std::string& url,
            const std::function<bool(HTTPClient&)>& handler);
