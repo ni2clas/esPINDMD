@@ -81,6 +81,7 @@ button:disabled { opacity: .5; cursor: default; }
 .row label.switch { flex: none; }
 .row select { width: auto; }
 .switch input:disabled + span { opacity: .4; cursor: not-allowed; }
+.setting input:disabled, .setting select:disabled { opacity: .4; cursor: not-allowed; }
 .setting .unavailable { grid-column: 1 / -1; color: var(--warn); font-size: 13px; }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 progress { width: 100%; accent-color: var(--accent); }
@@ -581,6 +582,9 @@ function settingRow(s) {
       input.oninput = () => track(s, row, input.value, input.value !== s.value);
     }
   }
+  // Unavailable settings keep their value but can't be changed, switches
+  // can still be turned off (see above)
+  if (s.unavailable && (input.tagName === "INPUT" || input.tagName === "SELECT") && !(s.type === "bool" && s.value)) input.disabled = true;
   row.append(name, el("div", { className: "control" }, input), el("div", { className: "desc", textContent: s.description }));
   if (s.unavailable) row.append(el("div", { className: "unavailable", textContent: s.unavailable }));
   return row;

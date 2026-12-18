@@ -453,8 +453,40 @@ void SystemController::setupCli() {
       [this](const storage::settings::Setting& setting) {
         onSettingChanged(setting);
       },
-      createActions(), [this]() { printDeviceInfo(); });
+      createActions(), [this]() { printDeviceInfo(); },
+      [this](const storage::settings::Setting& setting) {
+        return unavailableReason(setting);
+      });
   _cli->begin();
+}
+
+/**
+ * Function used to check if a setting can be used with the connected
+ * hardware, shared by the serial menu and the web interface. Unavailable
+ * switches can only be turned off, other unavailable settings can't be
+ * changed. Their values are kept, e.g. for when the hardware is back.
+ *
+ * @return why the setting can't be used, nullptr if it can
+ */
+const char* SystemController::unavailableReason(
+    const storage::settings::Setting& setting) {
+  const void* value = std::visit(
+      [](auto* target) { return static_cast<const void*>(target); },
+      setting.value);
+  if (value == &application::sleep::deep && !_rtc) {
+    return "Needs a connected DS3231 real time clock";
+  }
+  // The light sensor is only searched for on boot
+  if ((value == &display::matrix::dimming_enable ||
+       value == &display::matrix::dimming_min ||
+       value == &sensor::light::full_lux) &&
+      !_light) {
+    return sensor::light::enable
+               ? "Needs a connected BH1750 light sensor, found on boot"
+               : "Needs the light sensor, turn on sensor/light/enable and "
+                 "reboot";
+  }
+  return nullptr;
 }
 
 /**
@@ -472,13 +504,9 @@ void SystemController::setupWeb() {
   };
   handlers.on_reboot = [this]() { requestRestart(); };
   handlers.unavailable_reason =
-      [this](const storage::settings::Setting& setting) -> const char* {
-    auto* flag = std::get_if<bool*>(&setting.value);
-    if (flag && *flag == &application::sleep::deep && !_rtc) {
-      return "Needs a connected DS3231 real time clock";
-    }
-    return nullptr;
-  };
+      [this](const storage::settings::Setting& setting) {
+        return unavailableReason(setting);
+      };
   _web = std::make_unique<network::web::Web>(
       std::move(handlers), createActions(), _wifi->hostname());
   // Generating the certificate on the first boot blocks for a moment, the

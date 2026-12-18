@@ -37,6 +37,10 @@ using controller::Action;
 using ChangeHandler = std::function<void(const storage::settings::Setting&)>;
 // Prints additional lines of the info screen
 using InfoHandler = std::function<void()>;
+// Why a setting can't be used, e.g. missing hardware, nullptr if it can.
+// Unavailable switches can only be turned off.
+using UnavailableHandler =
+    std::function<const char*(const storage::settings::Setting&)>;
 
 /**
  * Menu based command line interface on the serial console. The menus
@@ -59,6 +63,7 @@ class Cli {
 
   ChangeHandler _on_change;
   InfoHandler _on_info;
+  UnavailableHandler _unavailable_reason;
   std::vector<Action> _actions;
 
   std::string _line;
@@ -88,10 +93,12 @@ class Cli {
   void printInfo();
   void printMenu();
   void printPrompt();
+  const char* unavailableReason(const storage::settings::Setting& setting);
 
  public:
   Cli(ChangeHandler on_change, std::vector<Action> actions,
-      InfoHandler on_info = nullptr);
+      InfoHandler on_info = nullptr,
+      UnavailableHandler unavailable_reason = nullptr);
   void begin();
   void loop();
 };
