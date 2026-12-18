@@ -2,7 +2,7 @@
 #
 # Gzips web/index.html and the license page generated from web/licenses.html
 # into a C++ header in the build directory, which are served as is by the web
-# server. The logos from assets/logo are inlined. The header is only
+# server. The logos and the favicon from assets/logo are inlined. The header is only
 # rewritten if a page changed, so unchanged pages don't trigger a rebuild.
 #
 # The license page lists every component built into the firmware of this
@@ -37,10 +37,16 @@ def data_uri(name):
         return b"data:image/png;base64," + base64.b64encode(f.read())
 
 
+def svg_uri(name):
+    with open(os.path.join(logo_dir, name), "rb") as f:
+        return b"data:image/svg+xml;base64," + base64.b64encode(f.read().strip())
+
+
 def read_page(name):
     with open(os.path.join(project_dir, "web", name), "rb") as f:
         page = f.read()
     # The logos are inlined, so each page stays a single file
+    page = page.replace(b"%FAVICON%", svg_uri("favicon.svg"))
     page = page.replace(b"%LOGO_LIGHT%", data_uri("logo-light.png"))
     return page.replace(b"%LOGO_DARK%", data_uri("logo-dark.png"))
 
