@@ -65,6 +65,9 @@ struct Handlers {
   storage::settings::UnavailableCheck unavailable;
   // Setting a setting only takes effect with, followed live by the page
   storage::settings::DependencyCheck dependency;
+  // Shown greyed out in empty text fields, e.g. the value used instead,
+  // empty for none
+  std::function<std::string(const storage::settings::Setting&)> placeholder;
 };
 
 /**

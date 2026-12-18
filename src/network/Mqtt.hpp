@@ -43,6 +43,9 @@ inline std::string client_id = "";
 
 // Moves the entered password to stored_password, true if it changed
 bool consumePassword();
+// Node id of the device, e.g. espindmd_a1b2c3d4e5f6, also used as client id
+// while client_id is empty
+std::string nodeId();
 // Connect using TLS (MQTTS)
 inline bool tls = false;
 

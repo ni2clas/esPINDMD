@@ -153,6 +153,18 @@ bool consumePassword() {
   return changed;
 }
 
+std::string nodeId() {
+  // Read from the eFuses like the hostname, so it doesn't depend on the
+  // Wi-Fi interface being up. Home Assistant only allows [a-zA-Z0-9_-] in
+  // node ids.
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  char node_id[24];
+  snprintf(node_id, sizeof(node_id), "espindmd_%02x%02x%02x%02x%02x%02x",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  return node_id;
+}
+
 /**
  * Constructor of the Mqtt class
  *
@@ -167,15 +179,7 @@ Mqtt::Mqtt(Handlers handlers)
  * @param hostname Name of the device in Home Assistant, e.g. esPINDMD-a1b2c3
  */
 void Mqtt::begin(const std::string& hostname) {
-  // Read from the eFuses like the hostname, so it doesn't depend on the
-  // Wi-Fi interface being up. Home Assistant only allows [a-zA-Z0-9_-] in
-  // node ids.
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  char node_id[24];
-  snprintf(node_id, sizeof(node_id), "espindmd_%02x%02x%02x%02x%02x%02x",
-           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-  _node_id = node_id;
+  _node_id = nodeId();
   _client_id = client_id.empty() ? _node_id : client_id;
   _device_name = hostname;
   Serial.printf("MQTT: Client id %s, node id %s\r\n", _client_id.c_str(),

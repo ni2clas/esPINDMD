@@ -615,6 +615,8 @@ function settingRow(s) {
       input.oninput = () => track(s, row, input.value, input.value !== "");
     } else {
       input.value = s.value;
+      // The value used while empty, e.g. the default MQTT client id
+      if (s.placeholder) input.placeholder = s.placeholder;
       input.oninput = () => track(s, row, input.value, input.value !== s.value);
     }
   }

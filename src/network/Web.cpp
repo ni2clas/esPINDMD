@@ -662,6 +662,10 @@ int Web::handleGetSettings(JsonDocument& response) {
         entry["can_turn_off"] = unavailable.can_turn_off;
       }
     }
+    if (_handlers.placeholder) {
+      std::string placeholder = _handlers.placeholder(setting);
+      if (!placeholder.empty()) entry["placeholder"] = placeholder;
+    }
     if (_handlers.dependency) {
       storage::settings::Dependency dependency = _handlers.dependency(setting);
       if (dependency) {
