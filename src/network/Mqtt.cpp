@@ -26,6 +26,7 @@
 #include "application/Clock.hpp"
 #include "application/Sleep.hpp"
 #include "controller/MemoryTrace.hpp"
+#include "controller/Problems.hpp"
 #include "network/TrustStore.hpp"
 #include "storage/DeviceKey.hpp"
 #include "storage/Sd.hpp"
@@ -67,8 +68,9 @@ bool readCertificateFile(const char* path, std::string& pem, bool& found,
   found = storage::sd::Sd::available() && storage::sd::Sd::exists(path);
   if (!found) return true;
   if (!storage::sd::Sd::readFile(path, pem, max_size)) {
-    Serial.printf("MQTT: Failed to read %s, at most %u bytes are supported\r\n",
-                  path, static_cast<unsigned>(max_size));
+    controller::problems::report(
+        PROBLEM, "Failed to read %s, at most %u bytes are supported", path,
+        static_cast<unsigned>(max_size));
     return false;
   }
   return true;
@@ -126,17 +128,47 @@ bool unsealClientKey(const std::string& sealed, std::string& key_pem) {
     case UnsealResult::SUCCESS:
       return true;
     case UnsealResult::INVALID_FORMAT:
-      Serial.printf("MQTT: %s is no encrypted key file\r\n",
-                    CLIENT_SEALED_KEY_PATH);
+      controller::problems::report(PROBLEM, "%s is no encrypted key file",
+                                   CLIENT_SEALED_KEY_PATH);
       return false;
     default:
       // Without the device key, e.g. after erasing the flash, or for a key
       // encrypted by another device
-      Serial.printf(
-          "MQTT: %s can't be decrypted by this device or was changed, place "
-          "the unencrypted key as %s again\r\n",
+      controller::problems::report(
+          PROBLEM,
+          "%s can't be decrypted by this device or was changed, place the "
+          "unencrypted key as %s again",
           CLIENT_SEALED_KEY_PATH, CLIENT_KEY_PATH);
       return false;
+  }
+}
+
+/**
+ * Function used to describe a state of PubSubClient, e.g. why connecting
+ * failed
+ */
+const char* stateDescription(int state) {
+  switch (state) {
+    case MQTT_CONNECTION_TIMEOUT:
+      return "no answer from the broker";
+    case MQTT_CONNECTION_LOST:
+      return "connection lost";
+    case MQTT_CONNECT_FAILED:
+      return "the broker can't be reached, check the server and the port";
+    case MQTT_DISCONNECTED:
+      return "disconnected";
+    case MQTT_CONNECT_BAD_PROTOCOL:
+      return "the broker doesn't support MQTT 3.1.1";
+    case MQTT_CONNECT_BAD_CLIENT_ID:
+      return "the broker rejected the client id";
+    case MQTT_CONNECT_UNAVAILABLE:
+      return "the broker is unavailable";
+    case MQTT_CONNECT_BAD_CREDENTIALS:
+      return "wrong username or password";
+    case MQTT_CONNECT_UNAUTHORIZED:
+      return "not authorized, check the username and password";
+    default:
+      return "unknown error";
   }
 }
 
@@ -214,6 +246,7 @@ void Mqtt::begin(const std::string& hostname) {
   if (tls) {
     _tls_error = !setupTls();
     if (_tls_error) {
+      // The certificate that can't be used was reported already
       Serial.println(
           "MQTT: Not connecting, as TLS is enabled but the certificates in "
           "/certs/mqtt can't be used");
@@ -257,13 +290,15 @@ bool Mqtt::connect() {
   // The last will marks the device as unavailable if the connection drops
   if (!_mqtt_client.connect(_client_id.c_str(), user, pass,
                             _availability_topic.c_str(), 0, true, "offline")) {
-    Serial.printf("MQTT: Connection failed, state %d\r\n",
-                  _mqtt_client.state());
+    int state = _mqtt_client.state();
+    char error[128] = "";
+    if (tls && _secure_client.lastError(error, sizeof(error)) == 0) {
+      error[0] = '\0';
+    }
+    controller::problems::report(PROBLEM, "Connecting to %s:%u failed: %s%s%s",
+                                 _server.c_str(), port, stateDescription(state),
+                                 error[0] ? ", TLS: " : "", error);
     if (tls) {
-      char error[128];
-      if (_secure_client.lastError(error, sizeof(error)) != 0) {
-        Serial.printf("MQTT: TLS error: %s\r\n", error);
-      }
       // Trusting the public CAs and the own CA, the other one is tried on
       // the next attempt
       if (_trust_count > 1 &&
@@ -281,6 +316,7 @@ bool Mqtt::connect() {
     return false;
   }
   Serial.println("MQTT: Connected to server!");
+  controller::problems::clear(PROBLEM);
   controller::memory::trace("MQTT connected");
 
   publishDiscovery();
@@ -911,8 +947,8 @@ bool Mqtt::setupTls() {
   if (!readCertificateFile(CA_CERTIFICATE_PATH, _ca_pem, found)) return false;
   if (found) {
     if (!trust::TrustStore::validCertificate(_ca_pem)) {
-      Serial.printf("MQTT: %s is no valid PEM certificate\r\n",
-                    CA_CERTIFICATE_PATH);
+      controller::problems::report(PROBLEM, "%s is no valid PEM certificate",
+                                   CA_CERTIFICATE_PATH);
       return false;
     }
     // Only this CA is trusted for MQTT
@@ -946,8 +982,8 @@ bool Mqtt::setupTls() {
     return false;
   }
   if (certificate_found != (key_found || sealed_key_found)) {
-    Serial.printf("MQTT: %s and %s are only used together\r\n",
-                  CLIENT_CERTIFICATE_PATH, CLIENT_KEY_PATH);
+    controller::problems::report(PROBLEM, "%s and %s are only used together",
+                                 CLIENT_CERTIFICATE_PATH, CLIENT_KEY_PATH);
     return false;
   }
   if (certificate_found) {
@@ -955,9 +991,10 @@ bool Mqtt::setupTls() {
       return false;
     }
     if (!validKeyPair(_client_certificate_pem, _client_key_pem)) {
-      Serial.printf(
-          "MQTT: %s and the client key are invalid or don't belong together, "
-          "password protected keys are not supported\r\n",
+      controller::problems::report(
+          PROBLEM,
+          "%s and the client key are invalid or don't belong together, "
+          "password protected keys are not supported",
           CLIENT_CERTIFICATE_PATH);
       wipe(_client_key_pem);
       return false;

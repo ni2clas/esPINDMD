@@ -24,8 +24,10 @@
 #include <esp_ota_ops.h>
 #include <psa/crypto.h>
 
+#include <cstdarg>
 #include <memory>
 
+#include "controller/Problems.hpp"
 #include "network/TrustStore.hpp"
 #include "storage/FlashGuard.hpp"
 
@@ -77,9 +79,10 @@ bool Ota::loop() {
   bool ok = check();
   if (ok && auto_install && updateAvailable()) {
     if (rolledBack()) {
-      Serial.printf(
-          "OTA: Not installing %s automatically, it was rolled "
-          "back before\r\n",
+      controller::problems::report(
+          INSTALL_PROBLEM,
+          "%s was rolled back as it didn't reconnect after the update, it is "
+          "not installed automatically again",
           _latest.version.c_str());
     } else {
       Serial.printf("OTA: Installing %s automatically\r\n",
@@ -98,6 +101,7 @@ bool Ota::loop() {
  */
 bool Ota::check() {
   Serial.printf("OTA: Checking %s\r\n", manifest_url.c_str());
+  _error.clear();
   bool ok = get(manifest_url, [this](HTTPClient& http) {
     // Only keep the build of the running board to save memory
     JsonDocument filter;
@@ -110,14 +114,14 @@ bool Ota::check() {
     DeserializationError err = deserializeJson(
         doc, http.getString(), DeserializationOption::Filter(filter));
     if (err) {
-      Serial.printf("OTA: Invalid manifest: %s\r\n", err.c_str());
+      fail("Invalid manifest: %s", err.c_str());
       return false;
     }
 
     JsonVariantConst build = doc["builds"][ESPINDMD_ENV];
     if (!doc["version"].is<const char*>() || !build["url"].is<const char*>() ||
         !build["sha256"].is<const char*>()) {
-      Serial.printf("OTA: Manifest contains no build for %s\r\n", ESPINDMD_ENV);
+      fail("The manifest contains no build for %s", ESPINDMD_ENV);
       return false;
     }
 
@@ -136,6 +140,10 @@ bool Ota::check() {
     _checked = true;
     Serial.printf("OTA: Latest version %s, installed %s\r\n",
                   _latest.version.c_str(), ESPINDMD_VERSION);
+    controller::problems::clear(CHECK_PROBLEM);
+  } else {
+    controller::problems::set(CHECK_PROBLEM,
+                              _error.empty() ? "Failed to check" : _error);
   }
   return ok;
 }
@@ -162,6 +170,7 @@ bool Ota::install(const ProgressCallback& progress) {
   _installing = true;
   _install_requested = false;
   _progress = 0;
+  _error.clear();
   bool ok = get(_latest.url, [this, &progress](HTTPClient& http) {
     return download(http, progress);
   });
@@ -172,8 +181,12 @@ bool Ota::install(const ProgressCallback& progress) {
     // If the device later runs a different version, this one was rolled back
     setLastInstalled(_latest.version);
     Serial.println("OTA: Installed the new firmware!");
+    controller::problems::clear(INSTALL_PROBLEM);
   } else {
     Serial.println("OTA: Installation failed!");
+    controller::problems::set(INSTALL_PROBLEM,
+                              "Installing " + _latest.version + " failed" +
+                                  (_error.empty() ? "" : ": " + _error));
   }
   return ok;
 }
@@ -201,6 +214,20 @@ void Ota::setLastInstalled(const std::string& version) {
 }
 
 /**
+ * Function used to log why a check or an installation failed, the last
+ * reason is shown in the web interface
+ */
+void Ota::fail(const char* format, ...) {
+  char message[controller::problems::MAX_MESSAGE_LENGTH];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(message, sizeof(message), format, args);
+  va_end(args);
+  Serial.printf("OTA: %s\r\n", message);
+  _error = message;
+}
+
+/**
  * Function used to check if the latest release was installed before but is
  * not running, which means it was rolled back. It is not installed
  * automatically again, as it would most likely be rolled back again.
@@ -217,12 +244,11 @@ bool Ota::rolledBack() const {
 bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
   int length = http.getSize();
   if (length <= 0) {
-    Serial.println("OTA: Server did not send the firmware size");
+    fail("The server did not send the firmware size");
     return false;
   }
   if (_latest.size != 0 && static_cast<size_t>(length) != _latest.size) {
-    Serial.printf("OTA: Size mismatch, expected %u got %d bytes\r\n",
-                  _latest.size, length);
+    fail("Size mismatch, expected %u got %d bytes", _latest.size, length);
     return false;
   }
   bool begun;
@@ -232,7 +258,7 @@ bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
     begun = Update.begin(length, U_FLASH);
   }
   if (!begun) {
-    Serial.printf("OTA: %s\r\n", Update.errorString());
+    fail("%s", Update.errorString());
     return false;
   }
 
@@ -241,7 +267,7 @@ bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
   psa_hash_operation_t sha = PSA_HASH_OPERATION_INIT;
   if (psa_crypto_init() != PSA_SUCCESS ||
       psa_hash_setup(&sha, PSA_ALG_SHA_256) != PSA_SUCCESS) {
-    Serial.println("OTA: Failed to initialize SHA256");
+    fail("Failed to initialize SHA256");
     Update.abort();
     return false;
   }
@@ -254,7 +280,7 @@ bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
     size_t available = stream->available();
     if (available == 0) {
       if (millis() - last_data > DOWNLOAD_TIMEOUT_MS) {
-        Serial.println("OTA: Download timed out");
+        fail("The download timed out");
         break;
       }
       delay(1);
@@ -271,7 +297,7 @@ bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
       stored = Update.write(buffer, read);
     }
     if (stored != read) {
-      Serial.printf("OTA: %s\r\n", Update.errorString());
+      fail("%s", Update.errorString());
       break;
     }
     written += read;
@@ -296,7 +322,7 @@ bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
     return false;
   }
   if (status != PSA_SUCCESS || digest_length != sizeof(digest)) {
-    Serial.println("OTA: Failed to compute SHA256");
+    fail("Failed to compute SHA256");
     Update.abort();
     return false;
   }
@@ -306,8 +332,7 @@ bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
     sprintf(hex + i * 2, "%02x", digest[i]);
   }
   if (strcasecmp(hex, _latest.sha256.c_str()) != 0) {
-    Serial.printf("OTA: SHA256 mismatch, expected %s got %s\r\n",
-                  _latest.sha256.c_str(), hex);
+    fail("SHA256 mismatch, expected %s got %s", _latest.sha256.c_str(), hex);
     Update.abort();
     return false;
   }
@@ -319,7 +344,7 @@ bool Ota::download(HTTPClient& http, const ProgressCallback& progress) {
     ended = Update.end();
   }
   if (!ended) {
-    Serial.printf("OTA: %s\r\n", Update.errorString());
+    fail("%s", Update.errorString());
     return false;
   }
   return true;
@@ -344,9 +369,9 @@ bool Ota::get(const std::string& url,
   bool https = url.rfind("https://", 0) == 0;
   if (!https) {
     if (!allow_http) {
-      Serial.printf(
-          "OTA: Refusing the unencrypted URL %s, use https or enable "
-          "update/allow_http\r\n",
+      fail(
+          "Refusing the unencrypted URL %s, use https or enable "
+          "update/allow_http",
           url.c_str());
       return false;
     }
@@ -391,14 +416,14 @@ bool Ota::request(WiFiClient& client, const std::string& url,
   http.setTimeout(DOWNLOAD_TIMEOUT_MS);
   http.setUserAgent("esPINDMD/" ESPINDMD_VERSION);
   if (!http.begin(client, url.c_str())) {
-    Serial.printf("OTA: Invalid URL %s\r\n", url.c_str());
+    fail("Invalid URL %s", url.c_str());
     return false;
   }
 
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
-    Serial.printf("OTA: Request to %s failed: %d %s\r\n", url.c_str(), code,
-                  code < 0 ? http.errorToString(code).c_str() : "");
+    fail("Request to %s failed: %d %s", url.c_str(), code,
+         code < 0 ? http.errorToString(code).c_str() : "");
     http.end();
     return false;
   }

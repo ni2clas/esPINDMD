@@ -57,6 +57,8 @@ inline bool tls = false;
 // broker. client.key is encrypted with the device key on boot and replaced by
 // client.key.enc.
 constexpr const char* CERTIFICATE_DIRECTORY = "/certs/mqtt";
+// Title of problems shown in the web interface, e.g. a failed connection
+constexpr const char* PROBLEM = "MQTT";
 constexpr const char* CA_CERTIFICATE_PATH = "/certs/mqtt/ca.crt";
 constexpr const char* CLIENT_CERTIFICATE_PATH = "/certs/mqtt/client.crt";
 constexpr const char* CLIENT_KEY_PATH = "/certs/mqtt/client.key";

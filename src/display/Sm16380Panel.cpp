@@ -20,6 +20,7 @@
 
 #include <string>
 
+#include "controller/Problems.hpp"
 #include "display/Matrix.hpp"
 
 namespace display::matrix {
@@ -38,15 +39,15 @@ Sm16380Panel::~Sm16380Panel() { heap_caps_free(_frame); }
  */
 bool Sm16380Panel::begin(const PanelConfig& config) {
   if (config.res_x != sm16380::PANEL_W || config.res_y != sm16380::PANEL_H) {
-    Serial.printf(
-        "Matrix: The SM16380 driver only supports %dx%d panels, not "
-        "%ux%u\r\n",
+    controller::problems::report(
+        PROBLEM, "The SM16380 driver only supports %dx%d panels, not %ux%u",
         sm16380::PANEL_W, sm16380::PANEL_H, config.res_x, config.res_y);
     return false;
   }
   if (config.count_x * config.count_y > sm16380::MAX_PANELS) {
-    Serial.printf("Matrix: The SM16380 driver supports up to %d panels\r\n",
-                  sm16380::MAX_PANELS);
+    controller::problems::report(
+        PROBLEM, "The SM16380 driver supports up to %d panels, not %u",
+        sm16380::MAX_PANELS, config.count_x * config.count_y);
     return false;
   }
 
@@ -54,7 +55,8 @@ bool Sm16380Panel::begin(const PanelConfig& config) {
   _frame = static_cast<uint16_t*>(
       heap_caps_calloc(pixels, sizeof(uint16_t), MALLOC_CAP_SPIRAM));
   if (!_frame) {
-    Serial.println("Matrix: Not enough PSRAM for the SM16380 frame buffer");
+    controller::problems::report(
+        PROBLEM, "Not enough PSRAM for the SM16380 frame buffer");
     return false;
   }
 
@@ -62,8 +64,9 @@ bool Sm16380Panel::begin(const PanelConfig& config) {
                       config.b2, config.a,   config.b,  config.c,  config.d,
                       config.e,  config.lat, config.oe, config.clk};
   if (config.scan == 64 && !config.shift_rows) {
-    Serial.println(
-        "Matrix: 1/64 scan needs a shift register row driver, set "
+    controller::problems::report(
+        PROBLEM,
+        "1/64 scan needs a shift register row driver, turn on "
         "display/matrix/sm16380/shift_rows");
     return false;
   }
@@ -96,8 +99,8 @@ bool Sm16380Panel::begin(const PanelConfig& config) {
                                        : sm16380::Registers::Default;
   _panel.setSeamless(config.seamless);
   if (!_panel.begin(pins, layout)) {
-    Serial.println(
-        "Matrix: Failed to start the SM16380 driver, out of memory?");
+    controller::problems::report(
+        PROBLEM, "Failed to start the SM16380 driver, out of memory?");
     return false;
   }
   Serial.printf("Matrix: SM16380 %dx%d, %d panel(s), 1/%u scan, %s row driver",

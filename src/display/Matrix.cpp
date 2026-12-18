@@ -19,6 +19,7 @@
 #include <driver/gpio.h>
 
 #include "application/Clock.hpp"
+#include "controller/Problems.hpp"
 #include "display/Hub75Panel.hpp"
 #include "display/Logo.hpp"
 #include "display/Sm16380Panel.hpp"
@@ -149,8 +150,18 @@ void Matrix::begin() {
   controller::ScopedLock flash_lock(flashMutex());
   active_config = config;
   panel = createPanel();
+  // Reported again by the driver if the new settings don't work either
+  controller::problems::clear(PROBLEM);
   if (!panel->begin(config)) {
-    Serial.printf("Matrix: Failed to start the %s driver!\r\n", panel->name());
+    // The driver tells why if it knows, e.g. an unsupported panel size
+    if (!controller::problems::active(PROBLEM)) {
+      controller::problems::report(
+          PROBLEM,
+          "Failed to start the %s driver, check its pins and the size and "
+          "number of panels",
+          panel->name());
+    }
+    Serial.println("Matrix: Nothing is shown until the settings are fixed");
     panel = std::make_unique<NullPanel>(panel_width, panel_height);
     return;
   }

@@ -26,6 +26,10 @@ constexpr const char* CONFIG_FILE_PATH = "/config.json";
 // The configuration is written to this file first and then renamed,
 // so a power loss while saving does not corrupt the configuration
 constexpr const char* CONFIG_TMP_FILE_PATH = "/config.json.tmp";
+// Titles of problems shown in the web interface, e.g. invalid values in
+// the configuration file or a failed save
+constexpr const char* FILE_PROBLEM = "Configuration file";
+constexpr const char* SAVE_PROBLEM = "Saving";
 // Location of the configuration in the internal flash (NVS)
 constexpr const char* NVS_NAMESPACE = "espindmd";
 constexpr const char* NVS_KEY = "config";

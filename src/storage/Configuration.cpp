@@ -23,6 +23,7 @@
 
 #include "Sd.hpp"
 #include "Settings.hpp"
+#include "controller/Problems.hpp"
 #include "storage/FlashGuard.hpp"
 
 namespace storage::configuration {
@@ -117,10 +118,12 @@ static JsonVariantConst findSetting(const JsonDocument& doc, const char* path,
  * Assigned transient settings are consumed after all values were applied,
  * as they may depend on others, e.g. the Wi-Fi password on the SSID.
  *
+ * @param ignored Collects the ignored values with the reason, if given
  * @return true if a transient setting was assigned, the configuration has
  *         to be saved then so the value is not applied again
  */
-static bool fromJson(const JsonDocument& doc) {
+static bool fromJson(const JsonDocument& doc,
+                     std::vector<std::string>* ignored = nullptr) {
   bool transient_assigned = false;
   std::vector<bool> assigned(settings::count, false);
   for (size_t i = 0; i < settings::count; i++) {
@@ -129,12 +132,17 @@ static bool fromJson(const JsonDocument& doc) {
     JsonVariantConst value = findSetting(doc, setting.path, converted);
     // Transient values are written back as null after being consumed
     if (value.isNull()) continue;
+    auto ignore = [&setting, ignored](const std::string& reason) {
+      Serial.printf("Configuration: Ignoring %s, %s\r\n", setting.path,
+                    reason.c_str());
+      if (ignored)
+        ignored->push_back(std::string(setting.path) + ": " + reason);
+    };
     std::visit(
-        [&value, &setting, &assigned, i](auto* target) {
+        [&value, &setting, &assigned, &ignore, i](auto* target) {
           using T = std::remove_pointer_t<decltype(target)>;
           if (!value.is<T>()) {
-            Serial.printf("Configuration: Ignoring %s, invalid type\r\n",
-                          setting.path);
+            ignore("invalid type");
             return;
           }
           T result = value.as<T>();
@@ -145,28 +153,24 @@ static bool fromJson(const JsonDocument& doc) {
             checked = static_cast<int32_t>(result);
           }
           if (!setting.accepts(checked)) {
-            Serial.printf("Configuration: Ignoring %s, allowed is %s\r\n",
-                          setting.path, setting.range().c_str());
+            ignore("allowed is " + setting.range());
             return;
           }
           // Conflicts between pins aren't checked, they depend on the order
           std::string pin_error;
           if (setting.isPin() && !settings::usablePin(checked, pin_error)) {
-            Serial.printf("Configuration: Ignoring %s, %s\r\n", setting.path,
-                          pin_error.c_str());
+            ignore(pin_error);
             return;
           }
           if constexpr (std::is_same_v<T, std::string>) {
             std::string error;
             if (!setting.isOption(result)) {
-              Serial.printf("Configuration: Ignoring %s, allowed is %s\r\n",
-                            setting.path, setting.range().c_str());
+              ignore("allowed is " + setting.range());
               return;
             }
             if (setting.validate && !result.empty() &&
                 !setting.validate(result, error)) {
-              Serial.printf("Configuration: Ignoring %s, %s\r\n", setting.path,
-                            error.c_str());
+              ignore(error);
               return;
             }
           }
@@ -222,12 +226,18 @@ static bool saveToNvs(const std::string& json) {
   Preferences preferences;
   storage::flash::Guard flash_guard;
   if (!preferences.begin(NVS_NAMESPACE, false)) {
-    Serial.println("Configuration: Failed to open the internal flash");
+    controller::problems::report(
+        SAVE_PROBLEM,
+        "Failed to open the internal flash, changes are lost on reboot");
     return false;
   }
   bool ok = preferences.putString(NVS_KEY, json.c_str()) == json.length();
   preferences.end();
-  if (!ok) Serial.println("Configuration: Failed to write the internal flash");
+  if (!ok) {
+    controller::problems::report(
+        SAVE_PROBLEM,
+        "Failed to write the internal flash, changes are lost on reboot");
+  }
   return ok;
 }
 
@@ -236,17 +246,20 @@ static bool saveToSd(const JsonDocument& doc) {
   storage::sd::Sd::Lock lock;
   FsFile config_file;
   if (!storage::sd::Sd::openFileForWrite(CONFIG_TMP_FILE_PATH, config_file)) {
-    Serial.println("Configuration: Failed to open configuration file");
+    controller::problems::report(
+        SAVE_PROBLEM, "Failed to write %s on the SD card", CONFIG_FILE_PATH);
     return false;
   }
   size_t written = serializeJsonPretty(doc, config_file);
   // Closing flushes the file, a failure means the data is not on the card
   if (!storage::sd::Sd::closeFile(config_file) || written == 0) {
-    Serial.println("Configuration: Failed to write configuration to SD");
+    controller::problems::report(
+        SAVE_PROBLEM, "Failed to write %s on the SD card", CONFIG_FILE_PATH);
     return false;
   }
   if (!storage::sd::Sd::replaceFile(CONFIG_TMP_FILE_PATH, CONFIG_FILE_PATH)) {
-    Serial.println("Configuration: Failed to replace configuration file");
+    controller::problems::report(
+        SAVE_PROBLEM, "Failed to replace %s on the SD card", CONFIG_FILE_PATH);
     return false;
   }
   return true;
@@ -277,6 +290,31 @@ bool Configuration::load() {
   return true;
 }
 
+/**
+ * Function used to show the values of the configuration file that were
+ * ignored in the web interface, the first few with their reason
+ */
+static void reportIgnored(const std::vector<std::string>& ignored) {
+  if (ignored.empty()) {
+    controller::problems::clear(FILE_PROBLEM);
+    return;
+  }
+  constexpr size_t SHOWN = 3;
+  std::string message = "Ignored " + std::to_string(ignored.size()) +
+                        " invalid value" + (ignored.size() > 1 ? "s" : "") +
+                        " of " + CONFIG_FILE_PATH + ", kept the current ones: ";
+  for (size_t i = 0; i < ignored.size() && i < SHOWN; i++) {
+    if (i) message += "; ";
+    message += ignored[i];
+  }
+  if (ignored.size() > SHOWN) {
+    message +=
+        "; " + std::to_string(ignored.size() - SHOWN) + " more in the log";
+  }
+  // Each one was logged already
+  controller::problems::set(FILE_PROBLEM, message);
+}
+
 bool Configuration::importFromSd() {
   if (!storage::sd::Sd::available()) return false;
   storage::sd::Sd::Lock lock;
@@ -297,16 +335,21 @@ bool Configuration::importFromSd() {
   DeserializationError err = deserializeJson(doc, config_file);
   storage::sd::Sd::closeFile(config_file);
   if (err) {
-    Serial.printf("Configuration: Invalid configuration file: %s\r\n",
-                  err.c_str());
+    controller::problems::report(
+        FILE_PROBLEM,
+        "%s is invalid (%s) and was not imported, fix it on the card",
+        CONFIG_FILE_PATH, err.c_str());
     return false;
   }
 
   std::string before = serialize();
+  std::vector<std::string> ignored;
   // Consumed before writing anything, so a password set in the file is
   // replaced by its hash in the internal flash and in the file. The file is
   // rewritten even if nothing changed, so the value isn't applied again.
-  if (fromJson(doc)) {
+  bool transient_assigned = fromJson(doc, &ignored);
+  reportIgnored(ignored);
+  if (transient_assigned) {
     Serial.println("Configuration: Imported the configuration file");
     save();
     return true;
@@ -325,7 +368,8 @@ bool Configuration::save() {
   std::string json = serialize();
   // An incomplete document would replace the stored values with defaults
   if (json.empty()) {
-    Serial.println("Configuration: Failed to serialize, not saving");
+    controller::problems::report(
+        SAVE_PROBLEM, "Failed to save, the configuration is too large");
     return false;
   }
   bool ok = saveToNvs(json);
@@ -335,11 +379,16 @@ bool Configuration::save() {
     if (toJson(doc, false)) {
       ok = saveToSd(doc) && ok;
     } else {
-      Serial.println("Configuration: Failed to serialize the file");
+      controller::problems::report(
+          SAVE_PROBLEM, "Failed to write %s, the configuration is too large",
+          CONFIG_FILE_PATH);
       ok = false;
     }
   }
-  if (ok) Serial.println("Configuration: Saved configuration!");
+  if (ok) {
+    Serial.println("Configuration: Saved configuration!");
+    controller::problems::clear(SAVE_PROBLEM);
+  }
   return ok;
 }
 

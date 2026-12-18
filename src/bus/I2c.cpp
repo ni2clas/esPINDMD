@@ -16,6 +16,8 @@
 
 #include "I2c.hpp"
 
+#include "controller/Problems.hpp"
+
 namespace bus::i2c {
 
 /**
@@ -25,7 +27,9 @@ bool I2c::begin() {
   Serial.printf("I2C: Starting the bus on SDA %d and SCL %d\r\n", pins_sda,
                 pins_scl);
   if (!Wire.begin(pins_sda, pins_scl, FREQUENCY)) {
-    Serial.println("I2C: Failed to start the bus");
+    controller::problems::report(
+        "I2C", "Failed to start the bus on SDA %d and SCL %d, check the pins",
+        pins_sda, pins_scl);
     return false;
   }
   return true;
