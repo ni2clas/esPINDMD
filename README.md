@@ -42,6 +42,8 @@ The esPINDMD can be set up in two ways, which can also be combined:
 
 GIFs are played from the `gif` directory of the SD card, including all sub directories. The directory is created on boot if it is missing. The esPINDMD keeps an index of all GIFs (`.gifindex` in the root of the SD card), which is rebuilt on boot whenever the `gif` directory changed and is used to play them in random order. Setting `application/gif/random` to `Sequential` plays them in the order of the index instead, with MQTT enabled this can also be changed using the `GIF order` select in Home Assistant. Without a SD card, the esPINDMD runs as a clock only.
 
+Before each GIF, the time is shown for `application/clock/show/time` seconds and the date for `application/clock/show/date` seconds (5 each by default, 0 to 3600). `0` skips the screen, e.g. to only play GIFs. If nothing is left to show, e.g. both are `0` and there are no GIFs, the matrix stays dark. The date is skipped until the time is known. Changes apply right away, also to the screen currently shown. With MQTT enabled, both show up as the `Time duration` and `Date duration` numbers in Home Assistant.
+
 ## Sleep schedule
 
 The matrix can be turned off at night. With `application/sleep/enable` set to `on`, it turns off at `application/sleep/start` and on again at `application/sleep/end`, both local time as `HH:MM`. The time frame may span midnight, e.g. from `17:00` to `08:00`.

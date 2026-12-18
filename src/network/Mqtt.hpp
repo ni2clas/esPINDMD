@@ -140,6 +140,14 @@ struct SleepState {
 };
 
 /**
+ * Seconds the time and the date are shown
+ */
+struct ShowTimes {
+  uint16_t time_s;
+  uint16_t date_s;
+};
+
+/**
  * Functions used to connect the MQTT component to the rest of the system
  */
 struct Handlers {
@@ -164,6 +172,9 @@ struct Handlers {
   std::function<void(bool enable)> on_sleep_enable;
   // Returns false if the time is invalid
   std::function<bool(bool start, const std::string& time)> on_sleep_time;
+  std::function<ShowTimes()> get_show_times;
+  // Returns false if the number of seconds is out of range
+  std::function<bool(bool date, int32_t seconds)> on_show_time;
 };
 
 /**
@@ -225,6 +236,10 @@ class Mqtt {
   std::string _sleep_start_command_topic;
   std::string _sleep_end_state_topic;
   std::string _sleep_end_command_topic;
+  std::string _show_time_state_topic;
+  std::string _show_time_command_topic;
+  std::string _show_date_state_topic;
+  std::string _show_date_command_topic;
   // Last published illuminance, negative if published as unavailable
   float _published_lux = -1;
   uint32_t _published_lux_at = 0;
@@ -238,6 +253,7 @@ class Mqtt {
   void publishLightSensorDiscovery(const std::string& prefix);
   void publishClockDiscovery(const std::string& prefix);
   void publishSleepDiscovery(const std::string& prefix);
+  void publishShowTimeDiscovery(const std::string& prefix);
   void onMessage(char* topic, uint8_t* payload, size_t length);
   void onLightCommand(uint8_t* payload, size_t length);
 
@@ -254,6 +270,7 @@ class Mqtt {
   void publishTimeSource();
   void publishRtcTemperature();
   void publishSleepState();
+  void publishShowTimeState();
   // Marks the device as unavailable and disconnects, e.g. before a deep
   // sleep, instead of waiting for the broker to notice the missing device
   void goOffline();

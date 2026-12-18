@@ -184,6 +184,8 @@ Setting all[] = {
   {"application/clock/colour/r", &clock::colour_r, 0, 255, NONE, "Red component of the clock colour"},
   {"application/clock/colour/g", &clock::colour_g, 0, 255, NONE, "Green component of the clock colour"},
   {"application/clock/colour/b", &clock::colour_b, 0, 255, NONE, "Blue component of the clock colour"},
+  {"application/clock/show/time", &clock::show_time_s, clock::SHOW_MIN_S, clock::SHOW_MAX_S, NONE, "Seconds the time is shown, 0 skips it"},
+  {"application/clock/show/date", &clock::show_date_s, clock::SHOW_MIN_S, clock::SHOW_MAX_S, NONE, "Seconds the date is shown, only while the time is known, 0 skips it"},
   {"application/clock/ntp/enable", &clock::ntp_enable, 0, 1, REBOOT, "Sync the time with a NTP server"},
   {"application/clock/ntp/server", &clock::ntp_server, 0, 63, REBOOT, "NTP server used to sync the time"},
   {"application/clock/ntp/timezone", &clock::ntp_timezone, 0, 63, NONE, "POSIX timezone, e.g. CET-1CEST,M3.5.0,M10.5.0/3"},

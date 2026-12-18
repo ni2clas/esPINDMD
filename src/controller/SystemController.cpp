@@ -278,6 +278,24 @@ void SystemController::setupMqtt() {
     }
     return true;
   };
+  handlers.get_show_times = []() {
+    return network::mqtt::ShowTimes{application::clock::show_time_s,
+                                    application::clock::show_date_s};
+  };
+  handlers.on_show_time = [this](bool date, int32_t seconds) {
+    if (seconds < application::clock::SHOW_MIN_S ||
+        seconds > application::clock::SHOW_MAX_S) {
+      return false;
+    }
+    uint16_t& target = date ? application::clock::show_date_s
+                            : application::clock::show_time_s;
+    if (target != seconds) {
+      target = static_cast<uint16_t>(seconds);
+      _config_changed_at = millis();
+      _config_dirty = true;
+    }
+    return true;
+  };
   handlers.get_update_state = [this]() {
     const update::ota::Release& latest = _ota.latest();
     network::mqtt::UpdateState state;
@@ -404,6 +422,12 @@ void SystemController::onSettingChanged(
   if (flag && *flag == &display::matrix::dimming_enable) {
     display::matrix::Matrix::setBrightness(display::matrix::brightness);
     if (_mqtt) _mqtt->publishAutoBrightnessState();
+  }
+  // Keep Home Assistant in sync with the show times
+  auto* seconds = std::get_if<uint16_t*>(&setting.value);
+  if (seconds && (*seconds == &application::clock::show_time_s ||
+                  *seconds == &application::clock::show_date_s)) {
+    if (_mqtt) _mqtt->publishShowTimeState();
   }
   auto* text = std::get_if<std::string*>(&setting.value);
   if ((flag && *flag == &application::sleep::enable) ||
@@ -882,12 +906,43 @@ bool SystemController::displayGif(const String& filename) {
 }
 
 /**
- * Function used to show the current screen for the given time, returns
- * early if the rendering should stop
+ * Function used to show the time or the date, redrawn whenever it changes,
+ * e.g. a new minute, as well as after a change of the colour or a restart
+ * of the matrix. Returns early if the rendering should stop.
+ *
+ * @return true if it was drawn, false if skipped (0 seconds) or stopped
+ *
+ * @param seconds How long to show it, read while showing so changes apply
+ * @param format Format of the time or date, "--:--" while it is unknown
+ * @param print Draws the text on the matrix
  */
-void SystemController::wait(uint32_t ms) {
+bool SystemController::show(const uint16_t& seconds, const char* format,
+                            void (*print)(const String&)) {
   uint32_t start = millis();
-  while (millis() - start < ms && keepRendering()) delay(10);
+  String shown;
+  uint32_t shown_colour = 0;
+  uint32_t shown_generation = 0;
+  bool drawn = false;
+  while (keepRendering() && millis() - start < seconds * 1000UL) {
+    String text = _clock->synced() ? _clock->format(format) : String("--:--");
+    uint32_t colour = application::clock::colour_r << 16 |
+                      application::clock::colour_g << 8 |
+                      application::clock::colour_b;
+    uint32_t generation = display::matrix::Matrix::generation;
+    if (!drawn || text != shown || colour != shown_colour ||
+        generation != shown_generation) {
+      // Checked again with the matrix locked, see displayGif
+      display::matrix::Matrix::Lock matrix_lock;
+      if (!keepRendering()) return drawn;
+      print(text);
+      shown = text;
+      shown_colour = colour;
+      shown_generation = generation;
+      drawn = true;
+    }
+    delay(SHOW_REFRESH_MS);
+  }
+  return drawn;
 }
 
 /**
@@ -909,40 +964,48 @@ bool SystemController::keepRendering() {
  */
 void SystemController::applicationLoop() {
   if (!keepRendering()) {
+    // Another screen may replace the cleared one meanwhile, e.g. the setup
+    // portal, so it is cleared again if there is still nothing to show
+    _render_blank = false;
     // Avoid spinning while nothing is rendered, e.g. with the matrix off
     delay(10);
     return;
   }
 
+  // Screens shown for 0 seconds are skipped
+  bool drawn = show(application::clock::show_time_s, "%H:%M",
+                    display::matrix::Matrix::printClock);
   // Until the time is synced, e.g. without network, no date is shown
-  bool synced = _clock->synced();
-  String time = synced ? _clock->format("%H:%M") : String("--:--");
-  {
-    // Checked again with the matrix locked, see displayGif
-    display::matrix::Matrix::Lock matrix_lock;
-    if (!keepRendering()) return;
-    display::matrix::Matrix::printClock(time);
+  if (_clock->synced()) {
+    drawn |= show(application::clock::show_date_s, "%d.%b.%Y",
+                  display::matrix::Matrix::printDate);
   }
-  wait(SHOW_APPLICATION_MS);
-  if (synced) {
-    String date = _clock->format("%d.%b.%Y");
-    display::matrix::Matrix::Lock matrix_lock;
-    if (!keepRendering()) return;
-    display::matrix::Matrix::printDate(date);
-  }
-  if (synced) wait(SHOW_APPLICATION_MS);
   // GIFs are only available with a SD card
-  if (!keepRendering() || !_sd->available() || _sd->gifCount() == 0) return;
-  String filename;
-  bool found;
-  {
-    // Reads the GIF index on the card
-    storage::sd::Sd::Lock sd_lock;
-    found = _sd->next(filename);
-    // Only happens in order, start over with the first GIF
-    if (!found) _sd->resetIterator();
+  if (keepRendering() && _sd->available() && _sd->gifCount() != 0) {
+    String filename;
+    bool found;
+    {
+      // Reads the GIF index on the card
+      storage::sd::Sd::Lock sd_lock;
+      found = _sd->next(filename);
+      // Only happens in order, start over with the first GIF
+      if (!found) _sd->resetIterator();
+    }
+    if (found) drawn |= displayGif(filename);
   }
-  if (found) displayGif(filename);
+  if (drawn) {
+    _render_blank = false;
+    return;
+  }
+  // Nothing to show, the last screen would stay on the matrix otherwise
+  if (!_render_blank) {
+    display::matrix::Matrix::Lock matrix_lock;
+    if (!keepRendering()) return;
+    display::matrix::Matrix::clearScreen();
+    _render_blank = true;
+  }
+  // Avoid spinning, a changed setting or a new GIF is picked up soon
+  delay(SHOW_REFRESH_MS);
 }
 
 /**

@@ -44,6 +44,12 @@ constexpr uint32_t RTC_WRITE_TIMEOUT_MS = 5000;
 constexpr int MIN_YEAR = 2024;
 constexpr int MAX_YEAR = 2099;
 
+// Seconds the time and the date are shown before the next screen, e.g.
+// the GIFs, 0 skips the screen
+constexpr uint16_t SHOW_MIN_S = 0;
+constexpr uint16_t SHOW_MAX_S = 3600;
+inline uint16_t show_time_s = 5;
+inline uint16_t show_date_s = 5;
 inline uint8_t colour_r = 231;
 inline uint8_t colour_g = 103;
 inline uint8_t colour_b = 3;

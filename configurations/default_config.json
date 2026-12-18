@@ -6,6 +6,10 @@
         "g": 103,
         "b": 3
       },
+      "show": {
+        "time": 5,
+        "date": 5
+      },
       "ntp": {
         "enable": true,
         "server": "pool.ntp.org",
