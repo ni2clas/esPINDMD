@@ -116,6 +116,7 @@ class SystemController {
   std::vector<controller::Action> createActions();
   void addClockActions(std::vector<controller::Action>& actions);
   void onSettingChanged(const storage::settings::Setting& setting);
+  const char* unavailableReason(const storage::settings::Setting& setting);
   void printDeviceInfo();
   void fillState(JsonObject state);
   void requestRestart();

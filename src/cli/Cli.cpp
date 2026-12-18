@@ -35,10 +35,15 @@ using storage::settings::Setting;
  * @param on_info Prints additional lines of the info screen, optional
  */
 Cli::Cli(ChangeHandler on_change, std::vector<Action> actions,
-         InfoHandler on_info)
+         InfoHandler on_info, UnavailableHandler unavailable_reason)
     : _on_change(std::move(on_change)),
       _on_info(std::move(on_info)),
+      _unavailable_reason(std::move(unavailable_reason)),
       _actions(std::move(actions)) {}
+
+const char* Cli::unavailableReason(const Setting& setting) {
+  return _unavailable_reason ? _unavailable_reason(setting) : nullptr;
+}
 
 void Cli::begin() {
   Serial.println("CLI: Press Enter to open the configuration menu");
@@ -145,8 +150,19 @@ void Cli::select(const Entry& entry) {
     _path = _path.empty() ? entry.name : _path + "/" + entry.name;
     printMenu();
   } else if (entry.setting) {
+    const char* unavailable = unavailableReason(*entry.setting);
+    auto* flag = std::get_if<bool*>(&entry.setting->value);
+    // Only a switch that is still on can be changed, to turn it off
+    if (unavailable && !(flag && **flag)) {
+      Serial.printf("Unavailable: %s\r\n", unavailable);
+      return;
+    }
     _editing = entry.setting;
     Serial.printf("%s\r\n", _editing->description);
+    if (unavailable) {
+      Serial.printf("Unavailable: %s, it can only be turned off\r\n",
+                    unavailable);
+    }
     Serial.printf("Current value: %s, allowed: %s\r\n",
                   _editing->toString().c_str(), _editing->range().c_str());
     Serial.println("Enter the new value, an empty line keeps the current one");
@@ -172,8 +188,17 @@ void Cli::handleSettingInput(const std::string& input) {
   }
 
   std::string error;
+  auto* flag = std::get_if<bool*>(&setting->value);
+  bool before = flag && **flag;
   if (!setting->parse(input, error)) {
     Serial.printf("Invalid value: %s\r\n", error.c_str());
+    return;
+  }
+  // An unavailable switch may only be turned off
+  const char* unavailable = unavailableReason(*setting);
+  if (unavailable && flag && **flag) {
+    **flag = before;
+    Serial.printf("Unavailable: %s\r\n", unavailable);
     return;
   }
   _unsaved = true;
@@ -339,6 +364,7 @@ void Cli::printMenu() {
     std::string value;
     if (entry.setting) {
       value = entry.setting->toString();
+      if (unavailableReason(*entry.setting)) value += " (unavailable)";
     } else if (entry.action) {
       value = std::string("[") + entry.action->description + "]";
     }
