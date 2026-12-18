@@ -203,6 +203,8 @@ class Mqtt {
 
   std::string _client_id;
   std::string _node_id;
+  // Name of the device in Home Assistant, the hostname of the device
+  std::string _device_name;
   std::string _availability_topic;
   std::string _light_state_topic;
   std::string _light_command_topic;
@@ -241,7 +243,8 @@ class Mqtt {
 
  public:
   explicit Mqtt(Handlers handlers);
-  void begin();
+  // The hostname tells multiple devices apart, e.g. esPINDMD-a1b2c3
+  void begin(const std::string& hostname);
   void loop();
   void publishLightState();
   void publishUpdateState();

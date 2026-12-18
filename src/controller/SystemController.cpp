@@ -292,7 +292,7 @@ void SystemController::setupMqtt() {
     return state;
   };
   _mqtt = std::make_unique<network::mqtt::Mqtt>(std::move(handlers));
-  _mqtt->begin();
+  _mqtt->begin(_wifi->hostname());
 }
 
 /**

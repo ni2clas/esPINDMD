@@ -60,6 +60,10 @@ Deep sleep needs a DS3231 real time clock. Without one, the option can't be enab
 
 The deep sleep option is not exposed to Home Assistant, so the device can't be put out of reach without the warning.
 
+## MQTT
+
+Each esPINDMD identifies itself by its MAC address, so several devices can share a broker. It connects with the client id `espindmd_<mac>` unless `network/mqtt/client/id` is set, publishes below `espindmd/espindmd_<mac>/` and shows up in Home Assistant under its hostname, e.g. `esPINDMD-a1b2c3`, the same name as its access point and its address in the network. The boot log prints the client and node id.
+
 ## MQTT over TLS
 
 MQTT connects unencrypted by default. Setting `network/mqtt/tls` to `on` connects using TLS (MQTTS) instead, brokers usually expect it on port `8883` (`network/mqtt/port`). With TLS enabled, the device never falls back to an unencrypted connection. If the certificates can't be used, it doesn't connect at all and the log and the web interface show the error.
