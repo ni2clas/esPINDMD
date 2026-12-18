@@ -847,14 +847,14 @@ void SystemController::wait(uint32_t ms) {
 
 /**
  * Function used to check if the applications should keep rendering,
- * they stop if the matrix is turned off, an update is requested, the
- * Wi-Fi setup portal is open or the system task paused them
+ * they stop if the matrix is turned off, an update is requested or
+ * installing, the Wi-Fi setup portal is open or the system task paused them
  */
 bool SystemController::keepRendering() {
   // The setup screen of the Wi-Fi portal stays visible while it is open
   if (display::matrix::Matrix::testPattern()) return false;
   return display::matrix::Matrix::isOn() && !_ota.installRequested() &&
-         !_wifi->portalActive() && !_render_paused;
+         !_ota.installing() && !_wifi->portalActive() && !_render_paused;
 }
 
 /**

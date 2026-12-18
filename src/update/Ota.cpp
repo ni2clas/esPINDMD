@@ -148,8 +148,8 @@ bool Ota::check() {
  * @return true if the new firmware was installed
  */
 bool Ota::install(const ProgressCallback& progress) {
-  _install_requested = false;
   if (!updateAvailable()) {
+    _install_requested = false;
     Serial.println("OTA: No update available");
     return false;
   }
@@ -157,7 +157,10 @@ bool Ota::install(const ProgressCallback& progress) {
   Serial.printf("OTA: Installing %s from %s (free heap: %lu bytes)\r\n",
                 _latest.version.c_str(), _latest.url.c_str(),
                 static_cast<unsigned long>(ESP.getFreeHeap()));
+  // Set before the request is cleared, so the renderer never sees neither
+  // and draws over the progress
   _installing = true;
+  _install_requested = false;
   _progress = 0;
   bool ok = get(_latest.url, [this, &progress](HTTPClient& http) {
     return download(http, progress);

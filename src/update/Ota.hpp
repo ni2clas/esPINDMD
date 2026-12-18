@@ -90,9 +90,9 @@ class Ota {
   Release _latest;
   bool _checked = false;
   bool _attempted = false;
-  // Read by the renderer, which stops for the installation
+  // Read by the renderer, which stops while either is set
   std::atomic<bool> _install_requested{false};
-  bool _installing = false;
+  std::atomic<bool> _installing{false};
   int8_t _progress = -1;
   uint32_t _last_check = 0;
 
