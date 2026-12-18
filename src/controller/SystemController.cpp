@@ -437,38 +437,55 @@ void SystemController::setupCli() {
       },
       createActions(), [this]() { printDeviceInfo(); },
       [this](const storage::settings::Setting& setting) {
-        return unavailableReason(setting);
+        return unavailable(setting);
       });
   _cli->begin();
 }
 
 /**
- * Function used to check if a setting can be used with the connected
- * hardware, shared by the serial menu and the web interface. Unavailable
- * switches can only be turned off, other unavailable settings can't be
- * changed. Their values are kept, e.g. for when the hardware is back.
- *
- * @return why the setting can't be used, nullptr if it can
+ * Function used to check if a setting can be changed with the connected
+ * hardware and the current settings, shared by the serial menu and the
+ * web interface. The values of unavailable settings are kept, e.g. for
+ * when the hardware is back.
  */
-const char* SystemController::unavailableReason(
+storage::settings::Unavailable SystemController::unavailable(
     const storage::settings::Setting& setting) {
-  const void* value = std::visit(
-      [](auto* target) { return static_cast<const void*>(target); },
-      setting.value);
+  const void* value =
+      std::visit([](auto* target) { return static_cast<const void*>(target); },
+                 setting.value);
+  // Features missing their hardware can still be turned off
   if (value == &application::sleep::deep && !_rtc) {
-    return "Needs a connected DS3231 real time clock";
+    return {"Needs a connected DS3231 real time clock", true};
   }
   // The light sensor is only searched for on boot
   if ((value == &display::matrix::dimming_enable ||
        value == &display::matrix::dimming_min ||
        value == &sensor::light::full_lux) &&
       !_light) {
-    return sensor::light::enable
-               ? "Needs a connected BH1750 light sensor, found on boot"
-               : "Needs the light sensor, turn on sensor/light/enable and "
-                 "reboot";
+    return {sensor::light::enable
+                ? "Needs a connected BH1750 light sensor, found on boot"
+                : "Needs the light sensor, turn on sensor/light/enable and "
+                  "reboot",
+            true};
   }
-  return nullptr;
+  // Settings of another setting, nothing to turn off
+  storage::settings::Dependency needs = dependency(setting);
+  if (!needs.met()) return {needs.reason};
+  return {};
+}
+
+/**
+ * Function used to get the setting a setting only takes effect with, also
+ * sent to the web interface so it can follow changes not saved yet
+ */
+storage::settings::Dependency SystemController::dependency(
+    const storage::settings::Setting& setting) {
+  static constexpr const char SM16380_PREFIX[] = "display/matrix/sm16380/";
+  if (strncmp(setting.path, SM16380_PREFIX, sizeof(SM16380_PREFIX) - 1) == 0) {
+    return {"display/matrix/driver", display::matrix::DRIVER_SM16380,
+            "Only used by the sm16380 driver, see display/matrix/driver"};
+  }
+  return {};
 }
 
 /**
@@ -485,10 +502,10 @@ void SystemController::setupWeb() {
     if (_mqtt) _mqtt->publishLightState();
   };
   handlers.on_reboot = [this]() { requestRestart(); };
-  handlers.unavailable_reason =
-      [this](const storage::settings::Setting& setting) {
-        return unavailableReason(setting);
-      };
+  handlers.unavailable = [this](const storage::settings::Setting& setting) {
+    return unavailable(setting);
+  };
+  handlers.dependency = dependency;
   _web = std::make_unique<network::web::Web>(
       std::move(handlers), createActions(), _wifi->hostname());
   // Generating the certificate on the first boot blocks for a moment, the

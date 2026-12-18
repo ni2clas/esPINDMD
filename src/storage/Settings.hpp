@@ -18,6 +18,7 @@
 
 #include <Arduino.h>
 
+#include <functional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -101,6 +102,46 @@ struct Setting {
   // Checks if the value is one of the options, true without options
   bool isOption(const std::string& value) const;
 };
+
+/**
+ * Why a setting can't be changed at the moment, e.g. missing hardware or a
+ * setting only used by another driver. The value is kept.
+ */
+struct Unavailable {
+  // nullptr if the setting can be changed
+  const char* reason = nullptr;
+  // A switch that is on may still be turned off, e.g. a feature whose
+  // hardware was removed
+  bool can_turn_off = false;
+
+  explicit operator bool() const { return reason != nullptr; }
+  // Whether changing the setting to the switch value given is allowed
+  bool allows(bool turning_off) const {
+    return !reason || (can_turn_off && turning_off);
+  }
+};
+
+using UnavailableCheck = std::function<Unavailable(const Setting&)>;
+
+/**
+ * Another setting a setting only takes effect with, e.g. the options of a
+ * driver. Unavailable while the other setting has a different value, which
+ * lets the web interface follow changes not saved yet.
+ */
+struct Dependency {
+  // nullptr if the setting doesn't depend on another one
+  const char* path = nullptr;
+  // Value the other setting needs, compared as text
+  const char* value = nullptr;
+  // Shown while the other setting has a different value
+  const char* reason = nullptr;
+
+  explicit operator bool() const { return path != nullptr; }
+  // Whether the other setting currently has the needed value
+  bool met() const;
+};
+
+using DependencyCheck = std::function<Dependency(const Setting&)>;
 
 // Checks that a GPIO exists and isn't taken by the flash, the PSRAM or the
 // USB port. -1 (unused) is accepted.
