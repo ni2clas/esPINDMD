@@ -54,11 +54,13 @@ bool Sd::begin() {
                 pins_mosi, pins_clk, pins_cs);
 
   mounted = mount(pins_clk, pins_miso, pins_mosi, pins_cs);
-  bool defaults = pins_clk == SCK && pins_miso == MISO && pins_mosi == MOSI &&
-                  pins_cs == SS;
+  bool defaults = pins_clk == DEFAULT_PIN_CLK &&
+                  pins_miso == DEFAULT_PIN_MISO &&
+                  pins_mosi == DEFAULT_PIN_MOSI && pins_cs == DEFAULT_PIN_CS;
   if (!mounted && !defaults) {
     Serial.println("SD: Failed, retrying with the default pins of the board");
-    mounted = mount(SCK, MISO, MOSI, SS);
+    mounted = mount(DEFAULT_PIN_CLK, DEFAULT_PIN_MISO, DEFAULT_PIN_MOSI,
+                    DEFAULT_PIN_CS);
     if (mounted) {
       Serial.println("SD: Default pins work, the configured ones are wrong");
       _default_pins = true;
@@ -85,12 +87,12 @@ bool Sd::available() { return mounted; }
  */
 bool Sd::restoreWorkingPins() {
   if (!_default_pins) return false;
-  bool changed = pins_clk != SCK || pins_miso != MISO || pins_mosi != MOSI ||
-                 pins_cs != SS;
-  pins_clk = SCK;
-  pins_miso = MISO;
-  pins_mosi = MOSI;
-  pins_cs = SS;
+  bool changed = pins_clk != DEFAULT_PIN_CLK || pins_miso != DEFAULT_PIN_MISO ||
+                 pins_mosi != DEFAULT_PIN_MOSI || pins_cs != DEFAULT_PIN_CS;
+  pins_clk = DEFAULT_PIN_CLK;
+  pins_miso = DEFAULT_PIN_MISO;
+  pins_mosi = DEFAULT_PIN_MOSI;
+  pins_cs = DEFAULT_PIN_CS;
   return changed;
 }
 

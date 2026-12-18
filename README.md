@@ -31,7 +31,7 @@ pio run -e adafruit_metro_esp32s3 -t upload       # build and flash the firmware
 pio device monitor                                # open the serial console
 ```
 
-The available environments are `adafruit_metro_esp32s3` and `esp32-s3-devkitc-1`. `esp32-s3-devkitc-1` is a generic environment for other ESP32-S3 boards meeting the [minimum requirements](#minimum-requirements) with 8MB of flash, e.g. those with an ESP32-S3-WROOM-1-N8R8 module. The code is formatted using `make format`.
+The available environments are `adafruit_metro_esp32s3`, `waveshare_esp32_s3_rgb_matrix` and `esp32-s3-devkitc-1`. `esp32-s3-devkitc-1` is a generic environment for other ESP32-S3 boards meeting the [minimum requirements](#minimum-requirements) with 8MB of flash, e.g. those with an ESP32-S3-WROOM-1-N8R8 module. Its default pins are listed in [`esp32-s3-devkitc-1_config.json`](configurations/esp32-s3-devkitc-1_config.json). The code is formatted using `make format`.
 
 ## Setup the esPINDMD
 
@@ -205,9 +205,10 @@ Setting `update/allow_http` to `on` also allows plain `http` servers, e.g. a loc
 
 ## Hardware
 
-The esPINDMD is designed around but not limited to the Adafruit Metro lineup. The following board is officially supported:
+The esPINDMD is designed around but not limited to the Adafruit Metro lineup. The following boards are officially supported:
 
-- Adafruit Metro ESP32-S3
+- Adafruit Metro ESP32-S3 (environment `adafruit_metro_esp32s3`, example configuration [`adafruit_metro_esp32s3_config.json`](configurations/adafruit_metro_esp32s3_config.json))
+- Waveshare ESP32-S3-RGB-Matrix (environment `waveshare_esp32_s3_rgb_matrix`, example configuration [`waveshare_esp32_s3_rgb_matrix_config.json`](configurations/waveshare_esp32_s3_rgb_matrix_config.json)), see [below](#waveshare-esp32-s3-rgb-matrix)
 
 Other boards work as well, as long as they meet the minimum requirements.
 
@@ -259,40 +260,48 @@ Two panels need about 2MB of PSRAM. The scan runs from internal RAM, about 20KB 
 
 ### Matrix Pinout
 
-| HUB75 | ESP32-S3 (Metro) | Default |
-|:-----:|:----------------:|:-------:|
-| R1    | GPIO2            |         |
-| G1    | GPIO3            |         |
-| B1    | GPIO4            |         |
-| R2    | GPIO5            |         |
-| G2    | GPIO6            |         |
-| B2    | GPIO7            |         |
-| E     | NC               | NC      |
-| A     | GPIO14           |         |
-| B     | GPIO15           |         |
-| C     | GPIO16           |         |
-| D     | GPIO17           |         |
-| CLK   | GPIO8            |         |
-| LAT   | GPIO10           |         |
-| OE    | GPIO9            |         |
+| HUB75 | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default |
+|:-----:|:----------------:|:-----------------------------:|:-------:|
+| R1    | GPIO2            | GPIO4                         |         |
+| G1    | GPIO3            | GPIO5                         |         |
+| B1    | GPIO4            | GPIO6                         |         |
+| R2    | GPIO5            | GPIO7                         |         |
+| G2    | GPIO6            | GPIO15                        |         |
+| B2    | GPIO7            | GPIO16                        |         |
+| E     | NC               | GPIO9                         | NC      |
+| A     | GPIO14           | GPIO18                        |         |
+| B     | GPIO15           | GPIO8                         |         |
+| C     | GPIO16           | GPIO3                         |         |
+| D     | GPIO17           | GPIO42                        |         |
+| CLK   | GPIO8            | GPIO41                        |         |
+| LAT   | GPIO10           | GPIO40                        |         |
+| OE    | GPIO9            | GPIO2                         |         |
 
 ### SD Reader Pinout
 
-| SD Reader | ESP32-S3 (Metro) | Default |
-|:---------:|:----------------:|:-------:|
-| MISO      | GPIO21           |         |
-| MOSI      | GPIO42           |         |
-| CLK       | GPIO39           |         |
-| CS        | GPIO45           |         |
+| SD Reader | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default |
+|:---------:|:----------------:|:-----------------------------:|:-------:|
+| MISO      | GPIO21           | GPIO17 (D0)                   |         |
+| MOSI      | GPIO42           | GPIO44 (CMD)                  |         |
+| CLK       | GPIO39           | GPIO1                         |         |
+| CS        | GPIO45           | GPIO14 (D3)                   |         |
 
 ### STEMMA QT / Qwiic Port
 
 The optional light sensor and real time clock are connected to the I2C bus of the STEMMA QT / Qwiic port, they can be daisy chained. Both are detected on boot. The pins are set using `bus/i2c/pins/sda` and `bus/i2c/pins/scl`, if they are already used by the matrix or the SD reader, the bus is not started. Configurations of older firmware storing the pins at `sensor/light/pins` are migrated automatically.
 
-| I2C | ESP32-S3 (Metro) | Default      |
-|:---:|:----------------:|:------------:|
-| SDA | GPIO47           | SDA of board |
-| SCL | GPIO48           | SCL of board |
+| I2C | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default      |
+|:---:|:----------------:|:-----------------------------:|:------------:|
+| SDA | GPIO47           | GPIO47                        | SDA of board |
+| SCL | GPIO48           | GPIO48                        | SCL of board |
+
+### Waveshare ESP32-S3-RGB-Matrix
+
+The [Waveshare ESP32-S3-RGB-Matrix](https://www.waveshare.com/esp32-s3-rgb-matrix.htm) is a driver board with a HUB75 connector, a TF card slot and its own power input for the panels. Its ESP32-S3-WROOM-2-N32R16V module has 32MB of octal flash and 16MB of octal PSRAM, so each of the two firmware slots for updates has 12.5MB. The `waveshare_esp32_s3_rgb_matrix` environment uses the pins of the board as defaults, see the tables above and [`configurations/waveshare_esp32_s3_rgb_matrix_config.json`](configurations/waveshare_esp32_s3_rgb_matrix_config.json). Flash it using the USB-C port; if it isn't detected, hold BOOT while pressing RESET.
+
+- The TF card slot is used in SPI mode, the firmware reads its D0, CMD and D3 lines as MISO, MOSI and CS.
+- The onboard sensors and audio parts (SHTC3, QMI8658, ES8311, ES7210) are not used. Its PCF85063 real time clock is not supported either, the esPINDMD only supports a DS3231. A BH1750 light sensor or a DS3231 can be added to its I2C bus, their addresses don't conflict with the onboard parts. GPIO47 and GPIO48 run at 1.8V on this module, the board shifts them to 3.3V for the bus.
+- The flash uses GPIO33 to GPIO37, these pins can't be used for anything else.
 
 ### Light Sensor
 

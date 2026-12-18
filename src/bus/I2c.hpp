@@ -21,10 +21,18 @@
 
 namespace bus::i2c {
 
+#ifdef ESPINDMD_BOARD_WAVESHARE_RGB_MATRIX
+// I2C bus of the Waveshare ESP32-S3-RGB-Matrix, behind a level shifter as
+// GPIO47 and GPIO48 run at 1.8V on its module. Its onboard sensors use other
+// addresses than the light sensor and the real time clock.
+inline int8_t pins_sda = 47;
+inline int8_t pins_scl = 48;
+#else
 // Defaults to the I2C pins of the board, which are the pins of the
 // STEMMA QT / Qwiic connector on the supported boards
 inline int8_t pins_sda = SDA;
 inline int8_t pins_scl = SCL;
+#endif
 
 constexpr uint32_t FREQUENCY = 100000;
 
