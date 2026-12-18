@@ -530,6 +530,14 @@ void SystemController::setupWeb() {
     return unavailable(setting);
   };
   handlers.dependency = dependency;
+  // The values used while these settings are empty
+  handlers.placeholder = [](const storage::settings::Setting& setting) {
+    auto* text = std::get_if<std::string*>(&setting.value);
+    if (text && *text == &network::mqtt::client_id) {
+      return network::mqtt::nodeId();
+    }
+    return std::string();
+  };
   _web = std::make_unique<network::web::Web>(
       std::move(handlers), createActions(), _wifi->hostname());
   // Generating the certificate on the first boot blocks for a moment, the
