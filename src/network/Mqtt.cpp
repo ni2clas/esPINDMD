@@ -16,6 +16,7 @@
 
 #include "Mqtt.hpp"
 
+#include <esp_mac.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/x509_crt.h>
 
@@ -160,16 +161,24 @@ Mqtt::Mqtt(Handlers handlers)
     : _mqtt_client(_plain_client), _handlers(std::move(handlers)) {}
 
 /**
- * Function used to set up the client and topics, needs to be called
- * after the Wi-Fi component is initialized
+ * Function used to set up the client and topics
+ *
+ * @param hostname Name of the device in Home Assistant, e.g. esPINDMD-a1b2c3
  */
-void Mqtt::begin() {
-  // Home Assistant only allows [a-zA-Z0-9_-] in node ids
-  String mac = WiFi.macAddress();
-  mac.replace(":", "");
-  mac.toLowerCase();
-  _node_id = std::string("espindmd_") + mac.c_str();
+void Mqtt::begin(const std::string& hostname) {
+  // Read from the eFuses like the hostname, so it doesn't depend on the
+  // Wi-Fi interface being up. Home Assistant only allows [a-zA-Z0-9_-] in
+  // node ids.
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  char node_id[24];
+  snprintf(node_id, sizeof(node_id), "espindmd_%02x%02x%02x%02x%02x%02x",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  _node_id = node_id;
   _client_id = client_id.empty() ? _node_id : client_id;
+  _device_name = hostname;
+  Serial.printf("MQTT: Client id %s, node id %s\r\n", _client_id.c_str(),
+                _node_id.c_str());
 
   std::string base = "espindmd/" + _node_id;
   _availability_topic = base + "/availability";
@@ -318,7 +327,7 @@ void Mqtt::loop() {
 void Mqtt::addDevice(JsonDocument& doc) {
   JsonObject device = doc["device"].to<JsonObject>();
   device["identifiers"].add(_node_id);
-  device["name"] = "esPINDMD";
+  device["name"] = _device_name;
   device["model"] = "esPINDMD";
   device["model_id"] = ESPINDMD_ENV;
   device["sw_version"] = ESPINDMD_VERSION;
