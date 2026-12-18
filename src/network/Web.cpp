@@ -654,9 +654,22 @@ int Web::handleGetSettings(JsonDocument& response) {
         options.add(*option);
       }
     }
-    if (_handlers.unavailable_reason) {
-      const char* reason = _handlers.unavailable_reason(setting);
-      if (reason) entry["unavailable"] = reason;
+    if (_handlers.unavailable) {
+      storage::settings::Unavailable unavailable =
+          _handlers.unavailable(setting);
+      if (unavailable) {
+        entry["unavailable"] = unavailable.reason;
+        entry["can_turn_off"] = unavailable.can_turn_off;
+      }
+    }
+    if (_handlers.dependency) {
+      storage::settings::Dependency dependency = _handlers.dependency(setting);
+      if (dependency) {
+        JsonObject depends_on = entry["depends_on"].to<JsonObject>();
+        depends_on["path"] = dependency.path;
+        depends_on["value"] = dependency.value;
+        depends_on["reason"] = dependency.reason;
+      }
     }
     bool secret = setting.hasFlag(storage::settings::SECRET);
     // Transient settings are set as long as their stored form is, e.g. the
@@ -813,12 +826,12 @@ bool Web::applySetting(JsonPairConst pair, std::string& error) {
     error = "Unknown setting";
     return false;
   }
-  const char* unavailable = _handlers.unavailable_reason
-                                ? _handlers.unavailable_reason(*setting)
-                                : nullptr;
-  // Only turning it off is allowed, e.g. after removing the hardware
-  if (unavailable && !(pair.value().is<bool>() && !pair.value().as<bool>())) {
-    error = unavailable;
+  storage::settings::Unavailable unavailable =
+      _handlers.unavailable ? _handlers.unavailable(*setting)
+                            : storage::settings::Unavailable();
+  bool turning_off = pair.value().is<bool>() && !pair.value().as<bool>();
+  if (!unavailable.allows(turning_off)) {
+    error = unavailable.reason;
     return false;
   }
   if (!apply(*setting, pair.value(), error)) return false;

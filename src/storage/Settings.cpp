@@ -336,6 +336,16 @@ const char* Setting::name() const {
   return last ? last + 1 : path;
 }
 
+bool Dependency::met() const {
+  if (!path) return true;
+  for (size_t i = 0; i < count; i++) {
+    if (strcmp(all[i].path, path) != 0) continue;
+    auto* text = std::get_if<std::string*>(&all[i].value);
+    return text && **text == value;
+  }
+  return false;
+}
+
 bool Setting::hasFlag(Flags flag) const { return (flags & flag) != 0; }
 
 std::string Setting::toString() const {

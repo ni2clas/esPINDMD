@@ -61,10 +61,10 @@ struct Handlers {
   std::function<void(const storage::settings::Setting&)> on_change;
   std::function<void(bool on)> on_power;
   std::function<void()> on_reboot;
-  // Why a setting can't be used, e.g. missing hardware, nullptr if it can.
-  // Unavailable switches can only be turned off.
-  std::function<const char*(const storage::settings::Setting&)>
-      unavailable_reason;
+  // Why a setting can't be changed, e.g. missing hardware
+  storage::settings::UnavailableCheck unavailable;
+  // Setting a setting only takes effect with, followed live by the page
+  storage::settings::DependencyCheck dependency;
 };
 
 /**

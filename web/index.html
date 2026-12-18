@@ -532,12 +532,40 @@ function renderSettings() {
     details.append(el("div", { className: "settings" }, list.map(settingRow)));
     return details;
   }));
+  updateDependents();
   updateSaveBar();
+}
+
+// Settings only taking effect with the value of another one, e.g. the
+// options of a driver, follow it before it is saved. The device checks the
+// same, a single save may change both.
+function dependencyMet(dependency) {
+  const value = changes.has(dependency.path)
+    ? changes.get(dependency.path)
+    : settings.find((x) => x.path === dependency.path)?.value;
+  return String(value) === dependency.value;
+}
+
+function updateDependents() {
+  for (const row of document.querySelectorAll(".setting[data-depends]")) {
+    const s = settings.find((x) => x.path === row.dataset.path);
+    const met = dependencyMet(s.depends_on);
+    // The value is kept, changing it would be rejected
+    if (!met && changes.has(s.path)) {
+      changes.delete(s.path);
+      row.resetControl();
+      row.classList.remove("changed");
+    }
+    row.control.disabled = !met;
+    row.querySelector(".unavailable")?.remove();
+    if (!met) row.append(el("div", { className: "unavailable", textContent: s.depends_on.reason }));
+  }
 }
 
 function settingRow(s) {
   const row = el("div", { className: "setting" });
   row.dataset.path = s.path;
+  if (s.depends_on) row.dataset.depends = s.depends_on.path;
   const name = el("div", { className: "name", textContent: s.path.split("/").slice(1).join("/") });
   if (s.reboot) name.append(el("span", { className: "tag", textContent: "reboot" }));
   let input;
@@ -547,10 +575,12 @@ function settingRow(s) {
     const parse = (v) => s.type === "bool" ? v === s.options[1] : s.type === "number" ? Number(v) : v;
     input = el("select", {}, s.options.map((o) => el("option", { value: o, textContent: o })));
     input.value = s.type === "bool" ? s.options[s.value ? 1 : 0] : String(s.value);
+    row.control = input;
+    row.resetControl = () => { input.value = s.type === "bool" ? s.options[s.value ? 1 : 0] : String(s.value); };
     input.onchange = () => track(s, row, parse(input.value), parse(input.value) !== s.value);
   } else if (s.type === "bool") {
-    // Unavailable switches can only be turned off
-    const checkbox = el("input", { type: "checkbox", checked: s.value, disabled: !!s.unavailable && !s.value });
+    // Some unavailable switches can still be turned off
+    const checkbox = el("input", { type: "checkbox", checked: s.value, disabled: !!s.unavailable && !(s.can_turn_off && s.value) });
     checkbox.onchange = () => {
       // Turning it on needs confirming, the device is unreachable while sleeping
       const warning = CONFIRM_ENABLE[s.path];
@@ -565,13 +595,19 @@ function settingRow(s) {
       }
       track(s, row, checkbox.checked, checkbox.checked !== s.value);
     };
+    row.control = checkbox;
+    row.resetControl = () => { checkbox.checked = s.value; };
     // The label toggles the checkbox wherever the switch is clicked
     input = el("div", {}, el("label", { className: "switch" }, [checkbox, el("span")]));
   } else if (s.type === "number") {
     input = el("input", { type: "number", min: s.min, max: s.max, value: s.value });
+    row.control = input;
+    row.resetControl = () => { input.value = s.value; };
     input.oninput = () => track(s, row, Number(input.value), input.value !== "" && Number(input.value) !== s.value);
   } else {
     input = el("input", { type: s.secret ? "password" : "text", maxLength: s.max || 524288 });
+    row.control = input;
+    row.resetControl = () => { input.value = s.secret ? "" : s.value; };
     if (s.secret) {
       input.placeholder = s.set ? "Unchanged" : "Not set";
       if (s.min) input.minLength = s.min;
@@ -582,9 +618,9 @@ function settingRow(s) {
       input.oninput = () => track(s, row, input.value, input.value !== s.value);
     }
   }
-  // Unavailable settings keep their value but can't be changed, switches
-  // can still be turned off (see above)
-  if (s.unavailable && (input.tagName === "INPUT" || input.tagName === "SELECT") && !(s.type === "bool" && s.value)) input.disabled = true;
+  // Unavailable settings keep their value but can't be changed, some
+  // switches can still be turned off (see above)
+  if (s.unavailable && (input.tagName === "INPUT" || input.tagName === "SELECT") && !(s.type === "bool" && s.can_turn_off && s.value)) input.disabled = true;
   row.append(name, el("div", { className: "control" }, input), el("div", { className: "desc", textContent: s.description }));
   if (s.unavailable) row.append(el("div", { className: "unavailable", textContent: s.unavailable }));
   return row;
@@ -594,6 +630,7 @@ function track(s, row, value, changed) {
   if (changed) changes.set(s.path, value); else changes.delete(s.path);
   row.classList.toggle("changed", changed);
   row.querySelector(".error")?.remove();
+  updateDependents();
   updateSaveBar();
 }
 
