@@ -256,9 +256,10 @@ void Matrix::setCenteredCursorPosition(const String &text) {
 
   gfx().getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
 
-  // Center horizontally
-  x = (panel_width - w) / 2;
-  y = (panel_height - h) / 2 - y1;
+  // The bounds start x1/y1 away from the cursor, e.g. the space left of the
+  // first glyph of the FreeMono fonts, so the visible text gets centered
+  x = (static_cast<int16_t>(panel_width) - static_cast<int16_t>(w)) / 2 - x1;
+  y = (static_cast<int16_t>(panel_height) - static_cast<int16_t>(h)) / 2 - y1;
   gfx().setCursor(x, y);
 }
 
@@ -293,7 +294,7 @@ void Matrix::printUpdateProgress(uint8_t percent) {
   int16_t x1, y1;
   uint16_t w, h;
   gfx().getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
-  gfx().setCursor((panel_width - w) / 2, panel_height / 2 - h - 1);
+  gfx().setCursor((panel_width - w) / 2 - x1, panel_height / 2 - h - 1);
   gfx().print(text);
 
   // Progress bar below the text
@@ -327,7 +328,7 @@ void Matrix::printLines(std::initializer_list<String> lines) {
     uint16_t w, h;
     gfx().getTextBounds(line, 0, 0, &x1, &y1, &w, &h);
     // Lines that are too wide start at the left edge and get cut off
-    int16_t x = w < panel_width ? (panel_width - w) / 2 : 0;
+    int16_t x = w < panel_width ? (panel_width - w) / 2 - x1 : 0;
     gfx().setCursor(x, y);
     gfx().print(line);
     y += LINE_HEIGHT;
