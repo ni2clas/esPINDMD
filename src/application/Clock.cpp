@@ -35,7 +35,7 @@ static void onTimeSynced(struct timeval*) { ntp_synced = true; }
  *
  * @param rtc Real time clock, nullptr if none is connected
  */
-void Clock::begin(rtc::Ds3231* rtc) {
+void Clock::begin(rtc::Rtc* rtc) {
   Serial.println("Clock: Initializing the clock component...");
   _rtc = rtc;
   // Older configurations used timezone names, which are not supported

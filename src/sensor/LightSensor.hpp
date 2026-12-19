@@ -19,6 +19,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#include "bus/I2c.hpp"
+
 namespace sensor::light {
 
 // Use the light sensor if one is connected
@@ -49,6 +51,7 @@ constexpr uint8_t LEVEL_HYSTERESIS = 3;
  */
 class LightSensor {
  private:
+  bus::i2c::I2c& _bus;
   uint8_t _address = 0;
   bool _responding = false;
   // Smoothed ambient light, negative until the first reading
@@ -61,6 +64,7 @@ class LightSensor {
   uint8_t levelFor(float lux) const;
 
  public:
+  explicit LightSensor(bus::i2c::I2c& bus);
   bool begin();
   bool loop();
   bool responding() const;

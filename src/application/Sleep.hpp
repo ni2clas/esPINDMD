@@ -29,7 +29,7 @@ inline std::string start = "22:00";
 inline std::string end = "07:00";
 // Put the whole device into deep sleep during the time frame instead of
 // only turning the matrix off. It is unreachable until the end, e.g. via
-// MQTT, and only used with a DS3231 real time clock, which keeps the time
+// MQTT, and only used with a real time clock, which keeps the time
 // accurate while sleeping.
 inline bool deep = false;
 

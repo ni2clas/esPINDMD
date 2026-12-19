@@ -20,6 +20,10 @@
 #include "controller/Problems.hpp"
 #include "update/Version.hpp"
 
+static void startI2c(bool light);
+static void stopUnusedI2c(const sensor::light::LightSensor* light,
+                          const rtc::Rtc* rtc);
+
 /**
  * Function used to initialize the SystemController
  */
@@ -31,10 +35,10 @@ void SystemController::begin() {
   // anything is shown on the matrix. It needs the time of the RTC, as the
   // timer of the deep sleep is not accurate.
   controller::deep_sleep::DeepSleep::resumeIfEarly([](time_t& now) {
-    if (!bus::i2c::I2c::begin()) return false;
-    rtc::Ds3231 rtc;
-    bool ok = rtc.begin() && rtc.read(now);
-    bus::i2c::I2c::end();
+    startI2c(false);
+    std::unique_ptr<rtc::Rtc> rtc = rtc::find();
+    bool ok = rtc && rtc->read(now);
+    stopUnusedI2c(nullptr, nullptr);
     return ok;
   });
   // The matrix is on after powering on or any other boot, also within the
@@ -155,13 +159,11 @@ void SystemController::createSdStructure() {
 }
 
 /**
- * Function used to look for the optional devices on the I2C bus of the
- * STEMMA QT / Qwiic port. The bus is only started if its pins do not
- * collide with the matrix or the SD card, as starting it on them would
- * break these. Without any device found, the pins are released again.
+ * Function used to check that the pins of the external I2C bus don't
+ * collide with the matrix or the SD card, as starting the bus on them would
+ * break these
  */
-void SystemController::setupI2c() {
-  if (!sensor::light::enable && !rtc::enable) return;
+static bool externalI2cPinsFree() {
   namespace matrix = display::matrix;
   namespace sd = storage::sd;
   namespace i2c = bus::i2c;
@@ -174,25 +176,62 @@ void SystemController::setupI2c() {
   for (int16_t pin : used) {
     if (pin >= 0 && (pin == i2c::pins_sda || pin == i2c::pins_scl)) {
       controller::problems::report(
-          bus::i2c::PROBLEM,
+          i2c::PROBLEM,
           "GPIO %d is also used by the matrix or the SD card, so the light "
-          "sensor and the real time clock are not used. Change bus/i2c/pins "
-          "or run the action pins/reset",
+          "sensor and an external real time clock are not used. Change "
+          "bus/i2c/pins or run the action pins/reset",
           pin);
-      return;
+      return false;
     }
   }
-  if (!i2c::I2c::begin()) return;
+  return true;
+}
 
-  if (sensor::light::enable) {
-    _light = std::make_unique<sensor::light::LightSensor>();
+/**
+ * Function used to start the I2C buses: the external one of the STEMMA QT /
+ * Qwiic port if its pins are free, and the onboard one of the board for its
+ * real time clock
+ *
+ * @param light Whether the light sensor is going to be searched for
+ */
+static void startI2c(bool light) {
+  namespace i2c = bus::i2c;
+  if ((light || rtc::enable) && externalI2cPinsFree()) {
+    i2c::external().begin(i2c::pins_sda, i2c::pins_scl);
+  }
+  if (rtc::enable && i2c::internal()) {
+    i2c::internal()->begin(i2c::INTERNAL_SDA, i2c::INTERNAL_SCL);
+  }
+}
+
+/**
+ * Function used to release the pins of the buses without a device found
+ */
+static void stopUnusedI2c(const sensor::light::LightSensor* light,
+                          const rtc::Rtc* rtc) {
+  namespace i2c = bus::i2c;
+  if (!light && !(rtc && &rtc->bus() == &i2c::external())) {
+    i2c::external().end();
+  }
+  if (i2c::internal() && !(rtc && &rtc->bus() == i2c::internal())) {
+    i2c::internal()->end();
+  }
+}
+
+/**
+ * Function used to look for the optional light sensor on the external I2C
+ * bus and for a real time clock on both buses. Without any device found
+ * on a bus, its pins are released again.
+ */
+void SystemController::setupI2c() {
+  if (!sensor::light::enable && !rtc::enable) return;
+  startI2c(sensor::light::enable);
+  if (sensor::light::enable && bus::i2c::external().started()) {
+    _light = std::make_unique<sensor::light::LightSensor>(bus::i2c::external());
     if (!_light->begin()) _light.reset();
   }
-  if (rtc::enable) {
-    _rtc = std::make_unique<rtc::Ds3231>();
-    if (!_rtc->begin()) _rtc.reset();
-  }
-  if (!_light && !_rtc) i2c::I2c::end();
+  if (rtc::enable) _rtc = rtc::find();
+  stopUnusedI2c(_light.get(), _rtc.get());
 }
 
 /**
@@ -255,7 +294,7 @@ void SystemController::setupMqtt() {
     return application::clock::Clock::sourceName(_clock->source());
   };
   // The temperature of the RTC is only exposed if a RTC is connected
-  if (_rtc) {
+  if (_rtc && _rtc->hasTemperature()) {
     handlers.get_rtc_temperature = [this]() { return _rtc->temperature(); };
   }
   handlers.get_sleep = []() {
@@ -500,7 +539,7 @@ storage::settings::Unavailable SystemController::unavailable(
                  setting.value);
   // Features missing their hardware can still be turned off
   if (value == &application::sleep::deep && !_rtc) {
-    return {"Needs a connected DS3231 real time clock", true};
+    return {"Needs a connected real time clock", true};
   }
   // The light sensor is only searched for on boot
   if ((value == &display::matrix::dimming_enable ||
@@ -655,9 +694,13 @@ void SystemController::printDeviceInfo() {
   } else if (!_rtc->responding()) {
     Serial.println("RTC:       Not responding");
   } else {
-    float temperature = _rtc->temperature();
-    Serial.printf("RTC:       DS3231, %s, %.2f C\r\n",
-                  _rtc->valid() ? "time valid" : "time lost", temperature);
+    Serial.printf("RTC:       %s on the %s bus, %s", _rtc->name(),
+                  _rtc->bus().name(),
+                  _rtc->valid() ? "time valid" : "time lost");
+    if (_rtc->hasTemperature()) {
+      Serial.printf(", %.2f C", _rtc->temperature());
+    }
+    Serial.print("\r\n");
   }
   if (!_light) {
     Serial.println("Light:     Not connected");
@@ -750,6 +793,7 @@ void SystemController::fillState(JsonObject state) {
   JsonObject rtc = state["rtc"].to<JsonObject>();
   rtc["connected"] = _rtc != nullptr;
   if (_rtc) {
+    rtc["model"] = _rtc->name();
     rtc["responding"] = _rtc->responding();
     rtc["valid"] = _rtc->valid();
     float temperature = _rtc->temperature();
@@ -811,7 +855,7 @@ void SystemController::updateSleep() {
   if (action == Action::SLEEP && deep) enterDeepSleep();
   if (action == Action::SLEEP && application::sleep::deep) {
     Serial.println(
-        "Sleep: Deep sleep needs a working DS3231 real time clock, only "
+        "Sleep: Deep sleep needs a working real time clock, only "
         "turning the matrix off");
   }
   bool on = action == Action::WAKE;

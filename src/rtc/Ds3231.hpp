@@ -16,14 +16,11 @@
 
 #pragma once
 
-#include <Arduino.h>
-#include <sys/time.h>
+#include "rtc/Rtc.hpp"
 
 namespace rtc {
 
-// Use the real time clock if one is connected
-inline bool enable = true;
-
+namespace ds3231 {
 constexpr uint8_t ADDRESS = 0x68;
 // Registers, see the datasheet
 constexpr uint8_t REG_SECONDS = 0x00;
@@ -37,42 +34,26 @@ constexpr uint8_t CONTROL_EOSC = 0x80;
 constexpr uint8_t MONTH_CENTURY = 0x80;
 constexpr uint8_t HOUR_12H = 0x40;
 constexpr uint8_t HOUR_PM = 0x20;
-// The temperature is converted every 64 seconds
-constexpr uint32_t TEMPERATURE_INTERVAL_MS = 60000;
-// Time between attempts to reach a RTC that stopped responding
-constexpr uint32_t RETRY_INTERVAL_MS = 10000;
-// Times before this one are treated as invalid, 2024-01-01 00:00:00 UTC
-constexpr time_t MIN_VALID_TIME = 1704067200;
+}  // namespace ds3231
 
 /**
- * Optional DS3231 real time clock, e.g. the Adafruit DS3231 Precision RTC
- * connected to the STEMMA QT port. Keeps the time while the device is
- * powered off, using its backup battery. The time is stored in UTC, so it
- * does not depend on the timezone.
- *
- * The I2C bus needs to be started beforehand.
+ * DS3231 real time clock, e.g. the Adafruit DS3231 Precision RTC connected
+ * to the STEMMA QT port. Temperature compensated, so it is the most
+ * accurate one.
  */
-class Ds3231 {
- private:
-  bool _responding = false;
-  // Whether the RTC holds a valid time, false after it lost power
-  bool _valid = false;
-  // NAN until the first reading and while the RTC is not responding
-  float _temperature = NAN;
-  uint32_t _last_attempt = 0;
-
-  bool configure();
-  bool readTemperature(float& temperature);
+class Ds3231 : public Rtc {
+ protected:
+  bool configure() override;
+  bool readCalendar(Calendar& calendar) override;
+  bool readSeconds(uint8_t& seconds) override;
+  bool readTemperature(float& temperature) override;
 
  public:
-  bool begin();
-  bool loop();
-  bool read(time_t& utc);
-  bool readAligned(struct timeval& now);
-  bool write(time_t utc);
-  bool responding() const;
-  bool valid() const;
-  float temperature() const;
+  using Rtc::Rtc;
+  const char* name() const override;
+  uint8_t address() const override;
+  bool hasTemperature() const override;
+  bool write(time_t utc) override;
 };
 
 }  // namespace rtc

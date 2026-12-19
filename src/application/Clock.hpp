@@ -20,7 +20,7 @@
 
 #include <string>
 
-#include "rtc/Ds3231.hpp"
+#include "rtc/Rtc.hpp"
 
 namespace application::clock {
 
@@ -87,7 +87,7 @@ class Clock {
   // Copy of the server, SNTP only keeps a pointer to it
   std::string _server;
   // Optional, nullptr if no real time clock is connected
-  rtc::Ds3231* _rtc = nullptr;
+  rtc::Rtc* _rtc = nullptr;
   Source _source = Source::NONE;
   bool _source_changed = false;
   uint32_t _last_ntp_sync = 0;
@@ -101,7 +101,7 @@ class Clock {
   bool ntpFresh() const;
 
  public:
-  void begin(rtc::Ds3231* rtc);
+  void begin(rtc::Rtc* rtc);
   bool loop();
   bool set(time_t utc);
   bool syncNow();
