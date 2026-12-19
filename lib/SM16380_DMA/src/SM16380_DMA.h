@@ -1,9 +1,6 @@
 // SM16380_DMA: an ESP32-S3 driver for HUB75 LED panels with SM16380 S-PWM
-// column drivers (128 x 64, 1/32 scan with a binary A-E row decoder such as
-// the SM5166 or a shift-register row driver, or 1/64 scan with a
-// shift-register row driver such as the SM5368).
-//
-// Modified for esPINDMD, see README.md.
+// column drivers (128 x 64, 1/32 scan, binary A-E row decoder such as the
+// SM5166).
 //
 // The S3's LCD_CAM peripheral (i80, 16-bit) and GDMA stream every panel line,
 // the row scan included. It loops in hardware with no CPU time, and each new
@@ -28,8 +25,6 @@
 #error "SM16380_DMA needs an ESP32-S3 (LCD_CAM + GDMA)"
 #endif
 
-// GPIO of every bus line, -1 for a line that isn't connected (e.g. E on a
-// panel that grounds it, or the second colour lane of Lanes::First).
 struct SM16380Pins {
   int8_t r1, g1, b1, r2, g2, b2;
   int8_t a, b, c, d, e;
@@ -37,12 +32,10 @@ struct SM16380Pins {
 
   // Seengreat RGB Matrix Adapter Board (E) V2.x, ESP32-S3-DevKitC-1 socket.
   static SM16380Pins seengreatS3() { return {18, 8, 17, 16, 1, 15, 7, 48, 6, 47, 2, 21, 4, 5}; }
-
-  // Adafruit Matrix Portal S3, the HUB75 connector on the board (5 V level
-  // shifters on every line). E is left unconnected: it reaches the connector
-  // only once the address E jumper is closed, set e = 21 for a panel that
-  // needs it. GPIO 35 to 37 are free as the module has quad PSRAM.
-  static SM16380Pins matrixPortalS3() { return {42, 41, 40, 38, 39, 37, 45, 36, 48, 35, -1, 47, 14, 2}; }
+  // Waveshare ESP32-S3-RGB-Matrix (esPINDMD)
+  static SM16380Pins waveshareS3() { return {4, 5, 6, 7, 15, 16, 18, 8, 3, 42, 9, 40, 2, 41}; }
+  // Any pin can be -1 if the panel doesn't use the line, e.g. E on a panel
+  // that grounds it (esPINDMD).
 };
 
 struct SM16380Layout {
@@ -52,32 +45,18 @@ struct SM16380Layout {
   // Order chips leave the chain in. true for every panel tested so far; flip
   // it if a 2-panel picture shows up with its halves swapped.
   bool firstShiftIsFar = true;
-  // Scan lines of a panel: 32 or 64 (64 needs a shift-register row driver).
+  // esPINDMD: scan lines (32 or 64) and how the panel selects a row. 64 needs
+  // a shift-register row driver such as the SM5368PS.
   uint8_t scan = 32;
   sm16380::RowSelect rowSelect = sm16380::RowSelect::Binary;
-  // 1/64 scan only: which colour lanes drive which columns, and with Split
-  // whether R1 G1 B1 drive the right half instead of the left.
-  sm16380::Lanes lanes = sm16380::Lanes::Split;
-  bool swapHalves = false;
-  // Clock of a row (of 232) at which the next row is selected, before the
-  // OE pulse at clock 0 of the next row.
-  int advanceAt = sm16380::ROW_CLKS - sm16380::LOOK_BEHIND;
-  // Shift-register row drivers: B low, pulsed ahead of A, high or short, and
-  // whether A idles high with low pulses.
   sm16380::RowB rowB = sm16380::RowB::Low;
   bool invertA = false;
-  // Test of a shift-register row driver: C stays high, so every shift adds a
-  // token and after one pass all rows are on at once, each showing a blend
-  // of the picture. Shows whether the column chips light LEDs at all.
-  bool allRows = false;
-  // SM5368 register write with the config: the A pulses with B high that
-  // store it (0 = no write, up to 16), B over the last data bits or after
-  // them, and the value (NovaStar's default 0x28, bits 2-5 blanking voltage).
-  // The command format is a guess, see extras/README.md.
-  int rowRegCmd = 0;
-  bool rowRegOverlap = true;
+  bool allRows = false;  // test of the row driver: C held high, all rows on
+  bool invertC = false;  // shift-register row drivers: a row is on for a 0 on C
+  // test of the SM5368 register write: B flipped over the last rowRegCmd
+  // A pulses of rowReg, 0 = no write
+  uint8_t rowRegCmd = 0;
   uint8_t rowReg = 0x28;
-  sm16380::Registers registers = sm16380::Registers::Default;
 };
 
 struct SM16380Stats {
@@ -89,17 +68,11 @@ struct SM16380Stats {
 
 class SM16380Panel {
  public:
-  ~SM16380Panel() { end(); }
-
   // Allocates the buffers (frame and programs in PSRAM, scan chains in
   // internal RAM) and starts the LCD_CAM. The panel shows black until show().
   // False (and nothing allocated) if out of memory, no GDMA channel is free,
   // the layout has more than 3 panels, or it was already called.
   bool begin(const SM16380Pins &pins, const SM16380Layout &layout = SM16380Layout());
-
-  // Stops the LCD_CAM and the DMA, releases the GDMA channel, frees every
-  // buffer and returns the pins to GPIO (low). begin() can be called again.
-  void end();
 
   int width() const { return enc_.width; }
   int height() const { return enc_.height; }
@@ -159,14 +132,6 @@ class SM16380Panel {
     int maxDesc, nDesc;
     bool psram;
   };
-  // A scan pass, as one descriptor per row. Rows with the same words share a
-  // block in internal RAM: with a shift-register row driver only the row
-  // selecting row 0 differs, so a pass needs a few blocks instead of all.
-  struct ScanChain {
-    void *desc;      // dma_descriptor_t[rows]
-    uint16_t *pool;  // blocks of ROW_CLKS * 2 words
-    int poolBlocks, nBlocks, nDesc;
-  };
   struct ProgKey {
     sm16380::ScanState sc;
     uint16_t lines, prev;
@@ -177,24 +142,18 @@ class SM16380Panel {
 
   int pauseDescs() const;
   bool alloc(Chain &c, size_t words, bool psram, int maxDesc = 0);
-  bool allocScan(ScanChain &c, int blocks);
-  bool buildScan(ScanChain &c);
   void freeAll();
   void buildConfig();
   void finish(Chain &c);
   void *firstDesc(Chain &c);
   void link(Chain &from, void *to);
-  void link(ScanChain &from, void *to);
   void restart();
   bool waitSwitch();
   bool showLocked(bool config);
 
   sm16380::Encoder enc_;
   uint16_t *fb_ = nullptr, *pause_ = nullptr;
-  Chain prog_[2] = {}, cfg_ = {};
-  ScanChain scan_[2] = {};
-  sm16380::Stream scratch_ = {};  // PSRAM: a scan pass is encoded here, then cut into row blocks
-  int8_t pins_[sm16380::BUS_LINES] = {};
+  Chain scan_[2] = {}, prog_[2] = {}, cfg_ = {};
   int progIdx_ = 0, activeScan_ = 0, pendingScan_ = 0;
   uint32_t pendingTarget_ = 0;
   bool running_ = false, needResync_ = false;
