@@ -147,6 +147,19 @@ using DependencyCheck = std::function<Dependency(const Setting&)>;
 // USB port. -1 (unused) is accepted.
 bool usablePin(int32_t pin, std::string& error);
 
+// Checks the pins of the settings starting with prefix, e.g. the matrix
+// pins, against each other and all other pin settings. Loading the
+// configuration doesn't check this, as the result depends on the order.
+// Returns false with the conflict in error if a pin is used twice or can't
+// be used at all.
+bool pinsFree(const char* prefix, std::string& error);
+
+// Sets every pin setting (matrix, SD card, I2C) back to the default of the
+// board the firmware was built for, the values before the configuration was
+// loaded. All of them at once, so they can't conflict with each other.
+// Returns true if a pin changed.
+bool resetPinsToDefaults();
+
 // Pins changed together, e.g. in one request of the web interface. While
 // set, the check for pins used twice compares against the pins as they are
 // after these changes instead of the current ones, so two pins can be

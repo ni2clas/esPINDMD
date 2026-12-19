@@ -32,11 +32,29 @@
 
 namespace storage::sd {
 
-// Defaults to the SPI pins of the board
-inline uint8_t pins_miso = MISO;
-inline uint8_t pins_mosi = MOSI;
-inline uint8_t pins_clk = SCK;
-inline uint8_t pins_cs = SS;
+// Default pins, also tried if the configured ones fail
+#ifdef ESPINDMD_BOARD_WAVESHARE_RGB_MATRIX
+// TF card slot of the Waveshare ESP32-S3-RGB-Matrix in SPI mode: D0 is
+// MISO, CMD is MOSI and D3 is CS
+constexpr uint8_t DEFAULT_PIN_MISO = 17;
+constexpr uint8_t DEFAULT_PIN_MOSI = 44;
+constexpr uint8_t DEFAULT_PIN_CLK = 1;
+constexpr uint8_t DEFAULT_PIN_CS = 14;
+#else
+// The SPI pins of the board
+constexpr uint8_t DEFAULT_PIN_MISO = MISO;
+constexpr uint8_t DEFAULT_PIN_MOSI = MOSI;
+constexpr uint8_t DEFAULT_PIN_CLK = SCK;
+constexpr uint8_t DEFAULT_PIN_CS = SS;
+#endif
+inline uint8_t pins_miso = DEFAULT_PIN_MISO;
+inline uint8_t pins_mosi = DEFAULT_PIN_MOSI;
+inline uint8_t pins_clk = DEFAULT_PIN_CLK;
+inline uint8_t pins_cs = DEFAULT_PIN_CS;
+
+// Titles of the problems shown in the web interface
+constexpr const char* PROBLEM = "SD card";
+constexpr const char* INDEX_PROBLEM = "GIF index";
 
 // Play the GIFs in random order instead of the order of the index
 inline bool play_random = true;

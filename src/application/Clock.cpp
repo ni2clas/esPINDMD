@@ -30,16 +30,27 @@ static volatile bool ntp_synced = false;
 static void onTimeSynced(struct timeval*) { ntp_synced = true; }
 
 /**
+ * Function used to detect the timezone names older configurations used,
+ * e.g. "Europe/Berlin". POSIX timezones contain a slash only in their
+ * daylight saving rules after the first comma, e.g. the "/3" of
+ * "CET-1CEST,M3.5.0,M10.5.0/3", names have it before any comma.
+ */
+static bool isTimezoneName(const std::string& timezone) {
+  size_t slash = timezone.find('/');
+  return slash != std::string::npos && slash < timezone.find(',');
+}
+
+/**
  * Function used to initialize the clock, needs to be called after the
  * Wi-Fi component is initialized
  *
  * @param rtc Real time clock, nullptr if none is connected
  */
-void Clock::begin(rtc::Ds3231* rtc) {
+void Clock::begin(rtc::Rtc* rtc) {
   Serial.println("Clock: Initializing the clock component...");
   _rtc = rtc;
   // Older configurations used timezone names, which are not supported
-  if (ntp_timezone.find('/') != std::string::npos) {
+  if (isTimezoneName(ntp_timezone)) {
     Serial.printf("Clock: %s is not a POSIX timezone, using %s instead\r\n",
                   ntp_timezone.c_str(), DEFAULT_TIMEZONE);
     ntp_timezone = DEFAULT_TIMEZONE;

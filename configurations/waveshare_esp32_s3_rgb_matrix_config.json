@@ -1,0 +1,122 @@
+{
+  "application": {
+    "clock": {
+      "colour": {
+        "r": 231,
+        "g": 103,
+        "b": 3
+      },
+      "ntp": {
+        "enable": true,
+        "server": "pool.ntp.org",
+        "timezone": "CET-1CEST,M3.5.0,M10.5.0/3",
+        "interval": 60
+      }
+    },
+    "gif": {
+      "random": true
+    },
+    "sleep": {
+      "enable": false,
+      "start": "22:00",
+      "end": "07:00",
+      "deep": false
+    }
+  },
+  "bus": {
+    "i2c": {
+      "pins": {
+        "sda": 46,
+        "scl": 45
+      }
+    }
+  },
+  "display": {
+    "matrix": {
+      "driver": "hub75",
+      "panel": {
+        "resolution": {
+          "x": 64,
+          "y": 32
+        },
+        "count": {
+          "x": 2,
+          "y": 1
+        }
+      },
+      "pins": {
+        "r1": 4,
+        "g1": 5,
+        "b1": 6,
+        "r2": 7,
+        "g2": 15,
+        "b2": 16,
+        "a": 18,
+        "b": 8,
+        "c": 3,
+        "d": 42,
+        "e": 9,
+        "lat": 40,
+        "oe": 2,
+        "clk": 41
+      },
+      "brightness": 90,
+      "dimming": {
+        "enable": true,
+        "min": 10
+      }
+    }
+  },
+  "network": {
+    "mqtt": {
+      "enable": false,
+      "server": "mqtt.example.org",
+      "port": 1883,
+      "tls": false,
+      "credentials": {
+        "username": "",
+        "password": null
+      },
+      "client": {
+        "id": ""
+      }
+    },
+    "wifi": {
+      "ssid": "",
+      "password": null
+    },
+    "web": {
+      "username": "admin",
+      "password": null,
+      "certificate": {
+        "curve": "P-256"
+      }
+    }
+  },
+  "rtc": {
+    "enable": true
+  },
+  "sensor": {
+    "light": {
+      "enable": true,
+      "lux": 300
+    }
+  },
+  "storage": {
+    "sd": {
+      "pins": {
+        "mosi": 44,
+        "miso": 17,
+        "clk": 1,
+        "cs": 14
+      }
+    }
+  },
+  "update": {
+    "url": "https://github.com/niklasbhv/esPINDMD/releases/latest/download/manifest.json",
+    "interval": 6,
+    "auto": false,
+    "verify": true,
+    "allow_http": false
+  }
+}

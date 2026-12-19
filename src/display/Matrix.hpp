@@ -118,6 +118,22 @@ inline int8_t pins_e = 18;
 inline int8_t pins_lat = 10;
 inline int8_t pins_oe = 9;
 inline int8_t pins_clk = 8;
+#elif defined(ESPINDMD_BOARD_WAVESHARE_RGB_MATRIX)
+// HUB75 connector of the Waveshare ESP32-S3-RGB-Matrix
+inline int8_t pins_r1 = 4;
+inline int8_t pins_g1 = 5;
+inline int8_t pins_b1 = 6;
+inline int8_t pins_r2 = 7;
+inline int8_t pins_g2 = 15;
+inline int8_t pins_b2 = 16;
+inline int8_t pins_a = 18;
+inline int8_t pins_b = 8;
+inline int8_t pins_c = 3;
+inline int8_t pins_d = 42;
+inline int8_t pins_e = 9;
+inline int8_t pins_lat = 40;
+inline int8_t pins_oe = 2;
+inline int8_t pins_clk = 41;
 #else
 inline int8_t pins_r1 = 4;
 inline int8_t pins_g1 = 5;

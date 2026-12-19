@@ -19,7 +19,7 @@ esPINDMD supports the following features:
 - Support for MQTT including Home Assistant auto discovery
 - Support for over the air updates compatible with Home Assistant
 - Optional automatic dimming using a BH1750 light sensor
-- Optional DS3231 real time clock, keeping the time without network
+- Optional DS3231 real time clock or the onboard PCF85063 of the Waveshare ESP32-S3-RGB-Matrix, keeping the time without network
 
 ## Setup the development environment
 
@@ -31,7 +31,7 @@ pio run -e adafruit_metro_esp32s3 -t upload       # build and flash the firmware
 pio device monitor                                # open the serial console
 ```
 
-The available environments are `adafruit_metro_esp32s3` and `esp32-s3-devkitc-1`. `esp32-s3-devkitc-1` is a generic environment for other ESP32-S3 boards meeting the [minimum requirements](#minimum-requirements) with 8MB of flash, e.g. those with an ESP32-S3-WROOM-1-N8R8 module. The code is formatted using `make format`.
+The available environments are `adafruit_metro_esp32s3`, `waveshare_esp32_s3_rgb_matrix` and `esp32-s3-devkitc-1`. `esp32-s3-devkitc-1` is a generic environment for other ESP32-S3 boards meeting the [minimum requirements](#minimum-requirements) with 8MB of flash, e.g. those with an ESP32-S3-WROOM-1-N8R8 module. Its default pins are listed in [`esp32-s3-devkitc-1_config.json`](configurations/esp32-s3-devkitc-1_config.json). The code is formatted using `make format`.
 
 ## Setup the esPINDMD
 
@@ -58,7 +58,7 @@ With MQTT enabled, the schedule shows up in Home Assistant as the `Sleep schedul
 
 Setting `application/sleep/deep` to `on` puts the whole esPINDMD into deep sleep during the time frame instead of only turning the matrix off. **While sleeping, the device is unreachable**: the web interface, MQTT and Home Assistant can't reach or control it, Home Assistant shows it as unavailable. The web interface asks for confirmation before enabling it. To wake the device up early, disconnect and reconnect its power, it then stays awake until the next time frame starts, like after any other boot.
 
-Deep sleep needs a DS3231 real time clock. Without one, the option can't be enabled in the web interface, and a deep sleep enabled in the configuration file or the menu only turns the matrix off, the log says so. The timer of the deep sleep runs on an inaccurate internal oscillator, so the esPINDMD wakes up a little early, checks the time using the RTC without turning the matrix on and sleeps again for the rest of the time frame. Before sleeping, `Deep sleep until HH:MM` is shown on the matrix for a moment, and the output of the matrix is held off while sleeping. Whether the panel itself still draws power depends on its power supply, deep sleep only turns off the ESP32-S3 and the LEDs.
+Deep sleep needs a [real time clock](#real-time-clock). Without one, the option can't be enabled in the web interface, and a deep sleep enabled in the configuration file or the menu only turns the matrix off, the log says so. The timer of the deep sleep runs on an inaccurate internal oscillator, so the esPINDMD wakes up a little early, checks the time using the RTC without turning the matrix on and sleeps again for the rest of the time frame. Before sleeping, `Deep sleep until HH:MM` is shown on the matrix for a moment, and the output of the matrix is held off while sleeping. Whether the panel itself still draws power depends on its power supply, deep sleep only turns off the ESP32-S3 and the LEDs.
 
 The deep sleep option is not exposed to Home Assistant, so the device can't be put out of reach without the warning.
 
@@ -91,7 +91,7 @@ The certificate of the broker has to contain the hostname or IP address set in `
 
 Once connected to a network, the esPINDMD serves a web interface at `https://esPINDMD-xxxxxx.local` (or its IP address). It shows the state of the device, controls the display, offers all settings and the actions of the menu, and installs firmware updates.
 
-Problems the device runs into are shown in a red banner above every page until they are resolved, together with what to do about them. These are a matrix driver that fails to start with the current settings (e.g. an unsupported panel size), invalid values in the `config.json` on the SD card that were ignored, a failed save, a failed MQTT connection (e.g. wrong credentials or unusable certificates), a failed update check or installation, and an I2C bus that can't be started on the configured pins. The serial console logs the same messages.
+Problems the device runs into are shown in a red banner above every page until they are resolved, together with what to do about them. These are a matrix driver that fails to start with the current settings (e.g. an unsupported panel size), matrix or I2C pins that are also used by something else, e.g. the SD card (fixed by changing them or by the action `pins/reset`), SD card pins that didn't work and were replaced by the defaults of the board, a GIF index that can't be written or read, invalid values in the `config.json` on the SD card that were ignored, a failed save, a failed MQTT connection (e.g. wrong credentials or unusable certificates), a failed update check or installation, and an I2C bus that can't be started on the configured pins. The serial console logs the same messages.
 
 ### HTTPS
 
@@ -161,7 +161,7 @@ Enter the new value, an empty line keeps the current one
 brightness> 120
 ```
 
-Entries are selected by their number. Changes to the colour of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) and to check for and install firmware updates (`update/check`, `update/install`). The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
+Entries are selected by their number. Changes to the colour of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
 
 ## Time
 
@@ -213,9 +213,10 @@ Setting `update/allow_http` to `on` also allows plain `http` servers, e.g. a loc
 
 ## Hardware
 
-The esPINDMD is designed around but not limited to the Adafruit Metro lineup. The following board is officially supported:
+The esPINDMD is designed around but not limited to the Adafruit Metro lineup. The following boards are officially supported:
 
-- Adafruit Metro ESP32-S3
+- Adafruit Metro ESP32-S3 (environment `adafruit_metro_esp32s3`, example configuration [`adafruit_metro_esp32s3_config.json`](configurations/adafruit_metro_esp32s3_config.json))
+- Waveshare ESP32-S3-RGB-Matrix (environment `waveshare_esp32_s3_rgb_matrix`, example configuration [`waveshare_esp32_s3_rgb_matrix_config.json`](configurations/waveshare_esp32_s3_rgb_matrix_config.json)), see [below](#waveshare-esp32-s3-rgb-matrix)
 
 Other boards work as well, as long as they meet the minimum requirements.
 
@@ -267,40 +268,51 @@ Two panels need about 2MB of PSRAM. The scan runs from internal RAM, about 20KB 
 
 ### Matrix Pinout
 
-| HUB75 | ESP32-S3 (Metro) | Default |
-|:-----:|:----------------:|:-------:|
-| R1    | GPIO2            |         |
-| G1    | GPIO3            |         |
-| B1    | GPIO4            |         |
-| R2    | GPIO5            |         |
-| G2    | GPIO6            |         |
-| B2    | GPIO7            |         |
-| E     | NC               | NC      |
-| A     | GPIO14           |         |
-| B     | GPIO15           |         |
-| C     | GPIO16           |         |
-| D     | GPIO17           |         |
-| CLK   | GPIO8            |         |
-| LAT   | GPIO10           |         |
-| OE    | GPIO9            |         |
+| HUB75 | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default |
+|:-----:|:----------------:|:-----------------------------:|:-------:|
+| R1    | GPIO2            | GPIO4                         | GPIO4   |
+| G1    | GPIO3            | GPIO5                         | GPIO5   |
+| B1    | GPIO4            | GPIO6                         | GPIO38  |
+| R2    | GPIO5            | GPIO7                         | GPIO40  |
+| G2    | GPIO6            | GPIO15                        | GPIO41  |
+| B2    | GPIO7            | GPIO16                        | GPIO42  |
+| E     | GPIO18 (A4)      | GPIO9                         | NC      |
+| A     | GPIO14           | GPIO18                        | GPIO0   |
+| B     | GPIO15           | GPIO8                         | GPIO1   |
+| C     | GPIO16           | GPIO3                         | GPIO2   |
+| D     | GPIO17           | GPIO42                        | GPIO3   |
+| CLK   | GPIO8            | GPIO41                        | GPIO15  |
+| LAT   | GPIO10           | GPIO40                        | GPIO18  |
+| OE    | GPIO9            | GPIO2                         | GPIO16  |
+
+E is only used by panels with 32 address rows, e.g. 64x64 panels, on the Metro it is A4.
 
 ### SD Reader Pinout
 
-| SD Reader | ESP32-S3 (Metro) | Default |
-|:---------:|:----------------:|:-------:|
-| MISO      | GPIO21           |         |
-| MOSI      | GPIO42           |         |
-| CLK       | GPIO39           |         |
-| CS        | GPIO45           |         |
+| SD Reader | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default |
+|:---------:|:----------------:|:-----------------------------:|:-------:|
+| MISO      | GPIO21           | GPIO17 (D0)                   |         |
+| MOSI      | GPIO42           | GPIO44 (CMD)                  |         |
+| CLK       | GPIO39           | GPIO1                         |         |
+| CS        | GPIO45           | GPIO14 (D3)                   |         |
 
 ### STEMMA QT / Qwiic Port
 
-The optional light sensor and real time clock are connected to the I2C bus of the STEMMA QT / Qwiic port, they can be daisy chained. Both are detected on boot. The pins are set using `bus/i2c/pins/sda` and `bus/i2c/pins/scl`, if they are already used by the matrix or the SD reader, the bus is not started. Configurations of older firmware storing the pins at `sensor/light/pins` are migrated automatically.
+The optional light sensor and real time clock are connected to the I2C bus of the STEMMA QT / Qwiic port, they can be daisy chained. Boards with an onboard real time clock, e.g. the Waveshare ESP32-S3-RGB-Matrix, have a second, onboard I2C bus for it with fixed pins. Both are detected on boot. The pins are set using `bus/i2c/pins/sda` and `bus/i2c/pins/scl`, if they are already used by the matrix or the SD reader, the bus is not started. Configurations of older firmware storing the pins at `sensor/light/pins` are migrated automatically.
 
-| I2C | ESP32-S3 (Metro) | Default      |
-|:---:|:----------------:|:------------:|
-| SDA | GPIO47           | SDA of board |
-| SCL | GPIO48           | SCL of board |
+| I2C | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default      |
+|:---:|:----------------:|:-----------------------------:|:------------:|
+| SDA | GPIO47           | GPIO46 (GPIO header)          | SDA of board |
+| SCL | GPIO48           | GPIO45 (GPIO header)          | SCL of board |
+
+### Waveshare ESP32-S3-RGB-Matrix
+
+The [Waveshare ESP32-S3-RGB-Matrix](https://www.waveshare.com/esp32-s3-rgb-matrix.htm) is a driver board with a HUB75 connector, a TF card slot and its own power input for the panels. Its ESP32-S3-WROOM-2-N32R16V module has 32MB of octal flash and 16MB of octal PSRAM, so each of the two firmware slots for updates has 12.5MB. The `waveshare_esp32_s3_rgb_matrix` environment uses the pins of the board as defaults, see the tables above and [`configurations/waveshare_esp32_s3_rgb_matrix_config.json`](configurations/waveshare_esp32_s3_rgb_matrix_config.json). Flash it using the USB-C port; if it isn't detected, hold BOOT while pressing RESET.
+
+- The TF card slot is used in SPI mode, the firmware reads its D0, CMD and D3 lines as MISO, MOSI and CS.
+- Its onboard PCF85063 real time clock is used, it keeps the time with a battery connected to the 2 pin SH1.0 battery connector of the board (J4 in its schematic). It sits on the onboard I2C bus on GPIO47 and GPIO48, which has no connector and can't be used for anything else. The other onboard parts (SHTC3, QMI8658, ES8311, ES7210) are not used.
+- A BH1750 light sensor or a DS3231 is connected to the 4 pin GPIO header, which has GND, 3V3, GPIO46 (SDA) and GPIO45 (SCL) from pin 4 down, the order of a STEMMA QT / Qwiic cable. A connected DS3231 is used instead of the onboard real time clock, as it is far more accurate. GPIO45 and GPIO46 are strapping pins, the pull-ups of the sensor boards keep them high during a reset, which this board boots with as its flash voltage is set by an eFuse.
+- The flash uses GPIO33 to GPIO37, these pins can't be used for anything else.
 
 ### Light Sensor
 
@@ -310,11 +322,16 @@ With a sensor connected, `display/matrix/brightness` is used in bright light and
 
 ### Real Time Clock
 
-A DS3231 real time clock, e.g. the [Adafruit DS3231 Precision RTC](https://www.adafruit.com/product/5188), can be connected to the STEMMA QT / Qwiic port to keep the time while the esPINDMD is powered off, using its backup battery. The time is stored in UTC, so changing the time zone does not affect it.
+A real time clock keeps the time while the esPINDMD is powered off, using its backup battery. Supported are:
+
+- A DS3231, e.g. the [Adafruit DS3231 Precision RTC](https://www.adafruit.com/product/5188), connected to the STEMMA QT / Qwiic port. It is temperature compensated and the most accurate one.
+- The onboard PCF85063 of the Waveshare ESP32-S3-RGB-Matrix. It has no temperature compensation, so it drifts more, which the regular NTP syncs correct.
+
+If both are present, the DS3231 is used. The time is stored in UTC, so changing the time zone does not affect it. The serial menu (`i`) and the web interface show which one is used.
 
 On boot, the time is restored from the real time clock. Every NTP sync and every manually set time updates the real time clock, which keeps it accurate. Without a recent NTP sync, the system time is corrected using the far more accurate real time clock once an hour. If the real time clock lost its time, e.g. due to an empty battery, this is reported on the serial console and the time is unknown until the next NTP sync or until it is set manually. Setting `rtc/enable` to `off` ignores a connected real time clock.
 
-With MQTT enabled, the source of the time (`None`, `RTC`, `NTP` or `Manual`) shows up as a diagnostic sensor in Home Assistant, as well as the temperature of the real time clock if one is connected.
+With MQTT enabled, the source of the time (`None`, `RTC`, `NTP` or `Manual`) shows up as a diagnostic sensor in Home Assistant, as well as the temperature of the real time clock if a DS3231 is connected.
 
 ## License
 

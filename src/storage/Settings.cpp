@@ -20,6 +20,7 @@
 #include <esp_private/esp_gpio_reserve.h>
 
 #include <cstring>
+#include <type_traits>
 
 #include "application/Clock.hpp"
 #include "application/Sleep.hpp"
@@ -29,7 +30,7 @@
 #include "network/Certificate.hpp"
 #include "network/Mqtt.hpp"
 #include "network/Wifi.hpp"
-#include "rtc/Ds3231.hpp"
+#include "rtc/Rtc.hpp"
 #include "sensor/LightSensor.hpp"
 #include "storage/Sd.hpp"
 #include "update/Ota.hpp"
@@ -93,6 +94,10 @@ bool usablePin(int32_t pin, std::string& error) {
     error = "GPIO " + std::to_string(pin) + " doesn't exist on this chip";
     return false;
   }
+  if (pin == i2c::INTERNAL_SDA || pin == i2c::INTERNAL_SCL) {
+    error = "GPIO " + std::to_string(pin) + " is used by the onboard I2C bus";
+    return false;
+  }
   if (reservedPin(pin)) {
     error = "GPIO " + std::to_string(pin) +
             " is used by the flash, the PSRAM or the USB port";
@@ -128,6 +133,30 @@ static bool validPin(const Setting& setting, int32_t pin, std::string& error) {
     if (pinAfterChanges(other) == pin) {
       error =
           "GPIO " + std::to_string(pin) + " is already used by " + other.path;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool pinsFree(const char* prefix, std::string& error) {
+  for (size_t i = 0; i < count; i++) {
+    const Setting& setting = all[i];
+    if (!setting.isPin() || strncmp(setting.path, prefix, strlen(prefix))) {
+      continue;
+    }
+    int32_t pin = setting.number();
+    if (pin < 0) continue;
+    std::string reason;
+    if (!usablePin(pin, reason)) {
+      error = std::string(setting.path) + ": " + reason;
+      return false;
+    }
+    for (size_t j = 0; j < count; j++) {
+      const Setting& other = all[j];
+      if (j == i || !other.isPin() || other.number() != pin) continue;
+      error = "GPIO " + std::to_string(pin) + " is used by " + setting.path +
+              " and " + other.path;
       return false;
     }
   }
@@ -194,7 +223,7 @@ Setting all[] = {
   {"application/sleep/enable", &sleep::enable, 0, 1, NONE, "Turn the matrix off between start and end, it stays reachable via MQTT and the web interface"},
   {"application/sleep/start", &sleep::start, sleep::TIME_LENGTH, sleep::TIME_LENGTH, NONE, "Local time the matrix turns off, e.g. 22:00", nullptr, nullptr, &sleep::validTime},
   {"application/sleep/end", &sleep::end, sleep::TIME_LENGTH, sleep::TIME_LENGTH, NONE, "Local time the matrix turns on again, e.g. 07:00", nullptr, nullptr, &sleep::validTime},
-  {"application/sleep/deep", &sleep::deep, 0, 1, NONE, "Deep sleep the whole device instead, it is unreachable until the end. Needs a DS3231 RTC, power cycle to wake it up early."},
+  {"application/sleep/deep", &sleep::deep, 0, 1, NONE, "Deep sleep the whole device instead, it is unreachable until the end. Needs a real time clock, power cycle to wake it up early."},
 
   // Bus configuration
   {"bus/i2c/pins/sda", &i2c::pins_sda, 0, PIN_MAX, REBOOT, "SDA pin of the STEMMA QT / Qwiic port", nullptr, nullptr, nullptr, nullptr, &validPin},
@@ -252,7 +281,7 @@ Setting all[] = {
   {"network/web/password_hash", &auth::password_hash, 0, 255, HIDDEN | INTERNAL, "Salted hash of the web interface password, empty uses the default password"},
 
   // Real time clock configuration
-  {"rtc/enable", &rtc::enable, 0, 1, REBOOT, "Keep the time using a DS3231 real time clock, if connected"},
+  {"rtc/enable", &rtc::enable, 0, 1, REBOOT, "Keep the time using a real time clock: a connected DS3231 or the onboard PCF85063 of the board"},
 
   // Sensor configuration
   {"sensor/light/enable", &light::enable, 0, 1, REBOOT, "Dim the matrix using a BH1750 light sensor, if connected"},
@@ -274,6 +303,39 @@ Setting all[] = {
 // clang-format on
 
 const size_t count = sizeof(all) / sizeof(all[0]);
+
+/**
+ * Function used to record the pins of the board. Run during static
+ * initialization, after all[] in this file and before the configuration is
+ * loaded in setup(), so the pin variables still hold their defaults: they are
+ * constants, which are initialized before any code runs.
+ */
+static std::vector<std::pair<Setting*, int32_t>> boardPins() {
+  std::vector<std::pair<Setting*, int32_t>> pins;
+  for (size_t i = 0; i < count; i++) {
+    if (all[i].isPin()) pins.emplace_back(&all[i], all[i].number());
+  }
+  return pins;
+}
+
+static const std::vector<std::pair<Setting*, int32_t>> BOARD_PINS = boardPins();
+
+bool resetPinsToDefaults() {
+  bool changed = false;
+  for (const auto& [setting, pin] : BOARD_PINS) {
+    if (setting->number() == pin) continue;
+    std::visit(
+        [pin](auto* target) {
+          using T = std::remove_pointer_t<decltype(target)>;
+          if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+            *target = static_cast<T>(pin);
+          }
+        },
+        setting->value);
+    changed = true;
+  }
+  return changed;
+}
 
 const char* Setting::name() const {
   const char* last = strrchr(path, '/');

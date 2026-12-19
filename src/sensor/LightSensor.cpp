@@ -23,11 +23,13 @@ namespace sensor::light {
 /**
  * Function used to send a single command byte to the sensor
  */
-static bool command(uint8_t address, uint8_t cmd) {
-  Wire.beginTransmission(address);
-  Wire.write(cmd);
-  return Wire.endTransmission() == 0;
+static bool command(TwoWire& wire, uint8_t address, uint8_t cmd) {
+  wire.beginTransmission(address);
+  wire.write(cmd);
+  return wire.endTransmission() == 0;
 }
+
+LightSensor::LightSensor(bus::i2c::I2c& bus) : _bus(bus) {}
 
 /**
  * Function used to search for the sensor on the I2C bus
@@ -52,15 +54,16 @@ bool LightSensor::begin() {
  * Function used to power on the sensor and start continuous measurements
  */
 bool LightSensor::configure() {
-  _responding = command(_address, CMD_POWER_ON) &&
-                command(_address, CMD_CONTINUOUS_HIGH_RES);
+  _responding = command(_bus.wire(), _address, CMD_POWER_ON) &&
+                command(_bus.wire(), _address, CMD_CONTINUOUS_HIGH_RES);
   return _responding;
 }
 
 bool LightSensor::read(float& lux) {
-  if (Wire.requestFrom(_address, static_cast<uint8_t>(2)) != 2) return false;
-  uint16_t raw = Wire.read() << 8;
-  raw |= Wire.read();
+  TwoWire& wire = _bus.wire();
+  if (wire.requestFrom(_address, static_cast<uint8_t>(2)) != 2) return false;
+  uint16_t raw = wire.read() << 8;
+  raw |= wire.read();
   lux = raw / LUX_FACTOR;
   return true;
 }
