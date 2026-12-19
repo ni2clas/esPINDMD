@@ -284,7 +284,7 @@ Setting all[] = {
   {"rtc/enable", &rtc::enable, 0, 1, REBOOT, "Keep the time using a real time clock: a connected DS3231 or the onboard PCF85063 of the board"},
 
   // Sensor configuration
-  {"sensor/light/enable", &light::enable, 0, 1, REBOOT, "Dim the matrix using a BH1750 light sensor, if connected"},
+  {"sensor/light/enable", &light::enable, 0, 1, REBOOT, "Dim the matrix using a BH1750, LTR-303 or LTR-329 light sensor, if connected"},
   {"sensor/light/lux", &light::full_lux, 1, 65535, NONE, "Ambient light in lux at which the full brightness is used"},
 
   // Storage configuration

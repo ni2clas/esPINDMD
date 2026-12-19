@@ -16,55 +16,23 @@
 
 #include "LightSensor.hpp"
 
+#include <algorithm>
 #include <cmath>
+
+#include "sensor/Bh1750.hpp"
+#include "sensor/Ltr3xx.hpp"
 
 namespace sensor::light {
 
-/**
- * Function used to send a single command byte to the sensor
- */
-static bool command(TwoWire& wire, uint8_t address, uint8_t cmd) {
-  wire.beginTransmission(address);
-  wire.write(cmd);
-  return wire.endTransmission() == 0;
-}
-
 LightSensor::LightSensor(bus::i2c::I2c& bus) : _bus(bus) {}
 
-/**
- * Function used to search for the sensor on the I2C bus
- *
- * @return true if a sensor was found
- */
-bool LightSensor::begin() {
-  Serial.println("LightSensor: Initializing the light sensor component...");
-  for (uint8_t address : ADDRESSES) {
-    _address = address;
-    if (configure()) {
-      Serial.printf("LightSensor: Found a BH1750 at 0x%02X\r\n", address);
-      _last_attempt = millis();
-      return true;
-    }
-  }
-  Serial.println("LightSensor: No light sensor found, continuing without it");
-  return false;
-}
+bool LightSensor::identify() { return true; }
 
-/**
- * Function used to power on the sensor and start continuous measurements
- */
-bool LightSensor::configure() {
-  _responding = command(_bus.wire(), _address, CMD_POWER_ON) &&
-                command(_bus.wire(), _address, CMD_CONTINUOUS_HIGH_RES);
-  return _responding;
-}
-
-bool LightSensor::read(float& lux) {
-  TwoWire& wire = _bus.wire();
-  if (wire.requestFrom(_address, static_cast<uint8_t>(2)) != 2) return false;
-  uint16_t raw = wire.read() << 8;
-  raw |= wire.read();
-  lux = raw / LUX_FACTOR;
+bool LightSensor::probe() {
+  if (!identify() || !configure()) return false;
+  // The first reading is taken after a full interval, the first
+  // measurement is not ready yet
+  _last_attempt = millis();
   return true;
 }
 
@@ -98,7 +66,9 @@ bool LightSensor::loop() {
   }
 
   float lux;
-  if (!read(lux)) {
+  Reading reading = read(lux);
+  if (reading == Reading::PENDING) return false;
+  if (reading == Reading::FAILED) {
     Serial.println("LightSensor: Light sensor stopped responding");
     _responding = false;
     _lux = -1;
@@ -119,5 +89,26 @@ bool LightSensor::responding() const { return _responding && _lux >= 0; }
 float LightSensor::lux() const { return _lux; }
 
 uint8_t LightSensor::level() const { return _level; }
+
+std::unique_ptr<LightSensor> find(bus::i2c::I2c& bus) {
+  Serial.println("LightSensor: Initializing the light sensor component...");
+  std::unique_ptr<LightSensor> found;
+  for (uint8_t address : bh1750::ADDRESSES) {
+    found = std::make_unique<Bh1750>(bus, address);
+    if (found->probe()) break;
+    found.reset();
+  }
+  if (!found) {
+    auto ltr = std::make_unique<Ltr3xx>(bus);
+    if (ltr->probe()) found = std::move(ltr);
+  }
+  if (!found) {
+    Serial.println("LightSensor: No light sensor found, continuing without it");
+    return nullptr;
+  }
+  Serial.printf("LightSensor: Found a %s at 0x%02X on the %s bus\r\n",
+                found->name(), found->address(), bus.name());
+  return found;
+}
 
 }  // namespace sensor::light

@@ -17,7 +17,8 @@
 #pragma once
 
 #include <Arduino.h>
-#include <Wire.h>
+
+#include <memory>
 
 #include "bus/I2c.hpp"
 
@@ -28,13 +29,6 @@ inline bool enable = true;
 // Ambient light at which the full brightness is used
 inline uint16_t full_lux = 300;
 
-// The BH1750 uses 0x23 with ADDR low (default) and 0x5C with ADDR high
-constexpr uint8_t ADDRESSES[] = {0x23, 0x5C};
-constexpr uint8_t CMD_POWER_ON = 0x01;
-// Continuous measurements with a resolution of 1 lux, takes 120 ms each
-constexpr uint8_t CMD_CONTINUOUS_HIGH_RES = 0x10;
-// Raw values are divided by this factor to get lux, see the datasheet
-constexpr float LUX_FACTOR = 1.2f;
 constexpr uint32_t READ_INTERVAL_MS = 1000;
 // Time between attempts to reach a sensor that stopped responding
 constexpr uint32_t RETRY_INTERVAL_MS = 10000;
@@ -44,32 +38,64 @@ constexpr float SMOOTHING = 0.2f;
 constexpr uint8_t LEVEL_HYSTERESIS = 3;
 
 /**
- * Optional BH1750 ambient light sensor, e.g. the Adafruit BH1750 connected
- * to the STEMMA QT port. The I2C bus needs to be started beforehand. Provides a
- * level for dimming the matrix, from 0 in the dark up to 255 at full_lux and
+ * Result of reading a light sensor
+ */
+enum class Reading {
+  OK,
+  // The sensor responds but has no usable measurement yet, e.g. right
+  // after changing its gain
+  PENDING,
+  // The sensor doesn't respond
+  FAILED,
+};
+
+/**
+ * An ambient light sensor on the external I2C bus, e.g. connected to the
+ * STEMMA QT port. The bus needs to be started beforehand. Provides a level
+ * for dimming the matrix, from 0 in the dark up to 255 at full_lux and
  * above.
  */
 class LightSensor {
  private:
-  bus::i2c::I2c& _bus;
-  uint8_t _address = 0;
-  bool _responding = false;
   // Smoothed ambient light, negative until the first reading
   float _lux = -1;
   uint8_t _level = 255;
   uint32_t _last_attempt = 0;
 
-  bool configure();
-  bool read(float& lux);
   uint8_t levelFor(float lux) const;
+
+ protected:
+  bus::i2c::I2c& _bus;
+  bool _responding = false;
+
+  // Starts continuous measurements, sets _responding. False if the sensor
+  // doesn't respond.
+  virtual bool configure() = 0;
+  virtual Reading read(float& lux) = 0;
+  // Checks the identity of a sensor that has an id, before it is configured
+  virtual bool identify();
 
  public:
   explicit LightSensor(bus::i2c::I2c& bus);
-  bool begin();
+  virtual ~LightSensor() = default;
+  // Model, e.g. "BH1750"
+  virtual const char* name() const = 0;
+  virtual uint8_t address() const = 0;
+  // Checks if the sensor responds and starts its measurements, without
+  // logging
+  bool probe();
   bool loop();
   bool responding() const;
   float lux() const;
   uint8_t level() const;
 };
+
+/**
+ * Function used to search for a light sensor on the bus: a BH1750 at
+ * either of its addresses, then a LTR-303 or LTR-329
+ *
+ * @return nullptr if none was found
+ */
+std::unique_ptr<LightSensor> find(bus::i2c::I2c& bus);
 
 }  // namespace sensor::light

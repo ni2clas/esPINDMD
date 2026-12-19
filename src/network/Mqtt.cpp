@@ -232,6 +232,7 @@ void Mqtt::begin(const std::string& hostname) {
   _time_source_state_topic = base + "/clock/source";
   _rtc_temperature_state_topic = base + "/rtc/temperature";
   _rtc_availability_topic = base + "/rtc/availability";
+  _rtc_battery_state_topic = base + "/rtc/battery_low";
   _sleep_enable_state_topic = base + "/sleep/enable/state";
   _sleep_enable_command_topic = base + "/sleep/enable/set";
   _sleep_start_state_topic = base + "/sleep/start/state";
@@ -343,6 +344,7 @@ bool Mqtt::connect() {
   publishAutoBrightnessState();
   publishTimeSource();
   publishRtcTemperature();
+  publishRtcBattery();
   publishSleepState();
   publishShowTimeState();
   return true;
@@ -621,7 +623,7 @@ void Mqtt::publishLightSensorDiscovery(const std::string& prefix) {
 
 /**
  * Function used to publish the discovery of the clock entities, the
- * temperature of the RTC is removed if no RTC is connected
+ * entities of the RTC are removed if no RTC is connected
  */
 void Mqtt::publishClockDiscovery(const std::string& prefix) {
   // Source of the time as enum sensor
@@ -641,6 +643,28 @@ void Mqtt::publishClockDiscovery(const std::string& prefix) {
           (prefix + "/sensor/" + _node_id + "/time_source/config").c_str(),
           payload.c_str(), true)) {
     Serial.println("MQTT: Failed to publish time source discovery!");
+  }
+
+  // Battery of the RTC, low if the RTC lost its time at power on
+  std::string battery_topic =
+      prefix + "/binary_sensor/" + _node_id + "/rtc_battery/config";
+  if (_handlers.get_rtc_battery_low) {
+    JsonDocument battery;
+    addDevice(battery);
+    battery["name"] = "RTC battery";
+    battery["unique_id"] = _node_id + "_rtc_battery";
+    battery["device_class"] = "battery";
+    battery["entity_category"] = "diagnostic";
+    battery["availability_topic"] = _availability_topic;
+    battery["state_topic"] = _rtc_battery_state_topic;
+    payload.clear();
+    serializeJson(battery, payload);
+    if (!_mqtt_client.publish(battery_topic.c_str(), payload.c_str(), true)) {
+      Serial.println("MQTT: Failed to publish RTC battery discovery!");
+    }
+  } else {
+    // An empty retained payload removes the entity
+    _mqtt_client.publish(battery_topic.c_str(), "", true);
   }
 
   std::string temperature_topic =
@@ -820,6 +844,16 @@ void Mqtt::publishRtcTemperature() {
   }
   _mqtt_client.publish(_rtc_availability_topic.c_str(),
                        available ? "online" : "offline", true);
+}
+
+/**
+ * Function used to publish the battery state of the RTC, ON if it is low.
+ * It is only known from the power on, so it doesn't change afterwards.
+ */
+void Mqtt::publishRtcBattery() {
+  if (!_mqtt_client.connected() || !_handlers.get_rtc_battery_low) return;
+  _mqtt_client.publish(_rtc_battery_state_topic.c_str(),
+                       _handlers.get_rtc_battery_low() ? "ON" : "OFF", true);
 }
 
 /**

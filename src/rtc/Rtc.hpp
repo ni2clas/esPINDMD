@@ -72,6 +72,7 @@ class Rtc {
   // responding
   float _temperature = NAN;
   uint32_t _last_attempt = 0;
+  bool _lost_at_power_on = false;
 
   // Reads the state of the RTC and makes sure it keeps running, sets
   // _valid. False if it doesn't respond.
@@ -102,6 +103,11 @@ class Rtc {
   bool responding() const;
   bool valid() const;
   float temperature() const;
+  // Whether the RTC had lost its time when the device was powered on, e.g.
+  // as its battery is empty or missing. Kept across restarts, a restart
+  // without a power loss tells nothing about the battery.
+  bool lostAtPowerOn() const;
+  friend std::unique_ptr<Rtc> find();
 };
 
 /**

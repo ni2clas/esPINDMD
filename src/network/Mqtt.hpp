@@ -173,6 +173,9 @@ struct Handlers {
   // Only set if a real time clock is connected. The temperature is NAN
   // while the RTC provides no readings.
   std::function<float()> get_rtc_temperature;
+  // Only set if a real time clock is connected. Whether it had lost its
+  // time at power on, which points to an empty or missing battery.
+  std::function<bool()> get_rtc_battery_low;
   std::function<SleepState()> get_sleep;
   std::function<void(bool enable)> on_sleep_enable;
   // Returns false if the time is invalid
@@ -189,7 +192,8 @@ struct Handlers {
  * Assistant update entity. With a light sensor connected, the illuminance
  * is exposed as a sensor and the automatic brightness as a switch. The
  * source of the time is exposed as a diagnostic sensor, as well as the
- * temperature of the real time clock if one is connected.
+ * battery state and the temperature of the real time clock if one is
+ * connected.
  */
 class Mqtt {
  private:
@@ -235,6 +239,7 @@ class Mqtt {
   std::string _time_source_state_topic;
   std::string _rtc_temperature_state_topic;
   std::string _rtc_availability_topic;
+  std::string _rtc_battery_state_topic;
   std::string _sleep_enable_state_topic;
   std::string _sleep_enable_command_topic;
   std::string _sleep_start_state_topic;
@@ -274,6 +279,7 @@ class Mqtt {
   void publishAutoBrightnessState();
   void publishTimeSource();
   void publishRtcTemperature();
+  void publishRtcBattery();
   void publishSleepState();
   void publishShowTimeState();
   // Marks the device as unavailable and disconnects, e.g. before a deep

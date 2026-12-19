@@ -18,7 +18,7 @@ esPINDMD supports the following features:
 - Wi-Fi support including support for a fully local setup
 - Support for MQTT including Home Assistant auto discovery
 - Support for over the air updates compatible with Home Assistant
-- Optional automatic dimming using a BH1750 light sensor
+- Optional automatic dimming using a BH1750, LTR-303 or LTR-329 light sensor
 - Optional DS3231 real time clock or the onboard PCF85063 of the Waveshare ESP32-S3-RGB-Matrix, keeping the time without network
 
 ## Setup the development environment
@@ -311,12 +311,17 @@ The [Waveshare ESP32-S3-RGB-Matrix](https://www.waveshare.com/esp32-s3-rgb-matri
 
 - The TF card slot is used in SPI mode, the firmware reads its D0, CMD and D3 lines as MISO, MOSI and CS.
 - Its onboard PCF85063 real time clock is used, it keeps the time with a battery connected to the 2 pin SH1.0 battery connector of the board (J4 in its schematic). It sits on the onboard I2C bus on GPIO47 and GPIO48, which has no connector and can't be used for anything else. The other onboard parts (SHTC3, QMI8658, ES8311, ES7210) are not used.
-- A BH1750 light sensor or a DS3231 is connected to the 4 pin GPIO header, which has GND, 3V3, GPIO46 (SDA) and GPIO45 (SCL) from pin 4 down, the order of a STEMMA QT / Qwiic cable. A connected DS3231 is used instead of the onboard real time clock, as it is far more accurate. GPIO45 and GPIO46 are strapping pins, the pull-ups of the sensor boards keep them high during a reset, which this board boots with as its flash voltage is set by an eFuse.
+- A light sensor or a DS3231 is connected to the 4 pin GPIO header, which has GND, 3V3, GPIO46 (SDA) and GPIO45 (SCL) from pin 4 down, the order of a STEMMA QT / Qwiic cable. A connected DS3231 is used instead of the onboard real time clock, as it is far more accurate. GPIO45 and GPIO46 are strapping pins, the pull-ups of the sensor boards keep them high during a reset, which this board boots with as its flash voltage is set by an eFuse.
 - The flash uses GPIO33 to GPIO37, these pins can't be used for anything else.
 
 ### Light Sensor
 
-A BH1750 light sensor, e.g. the [Adafruit BH1750](https://www.adafruit.com/product/4681), can be connected to the STEMMA QT / Qwiic port to dim the matrix based on the ambient light. The sensor is optional, without it the brightness stays fixed.
+A light sensor can be connected to the STEMMA QT / Qwiic port to dim the matrix based on the ambient light. The sensor is optional, without it the brightness stays fixed. Supported are:
+
+- A BH1750, e.g. the [Adafruit BH1750](https://www.adafruit.com/product/4681), measuring from 1 to about 54600 lux.
+- A LTR-303 or LTR-329, e.g. the [Adafruit LTR-303](https://www.adafruit.com/product/5610) or [Adafruit LTR-329](https://www.adafruit.com/product/5591), measuring from 0.01 to 64000 lux. Both are the same chip to the esPINDMD and show up as `LTR-303/329`. Its gain is adjusted automatically, so it also tells apart very dark rooms. After a sudden change between darkness and bright light, the new reading takes a few seconds while the gain is adjusted.
+
+The first sensor found is used, the serial menu (`i`) and the web interface show which one.
 
 With a sensor connected, `display/matrix/brightness` is used in bright light and the matrix is dimmed down to `display/matrix/dimming/min` in the dark. The full brightness is reached at `sensor/light/lux` lux (300 by default), lower values dim the matrix earlier. Setting `display/matrix/dimming/enable` to `off` turns the automatic brightness off while keeping the sensor readings, `sensor/light/enable` set to `off` ignores a connected sensor entirely. With MQTT enabled, the illuminance shows up as a sensor and the automatic brightness as a switch in Home Assistant, both only if a sensor is connected.
 
@@ -331,7 +336,7 @@ If both are present, the DS3231 is used. The time is stored in UTC, so changing 
 
 On boot, the time is restored from the real time clock. Every NTP sync and every manually set time updates the real time clock, which keeps it accurate. Without a recent NTP sync, the system time is corrected using the far more accurate real time clock once an hour. If the real time clock lost its time, e.g. due to an empty battery, this is reported on the serial console and the time is unknown until the next NTP sync or until it is set manually. Setting `rtc/enable` to `off` ignores a connected real time clock.
 
-With MQTT enabled, the source of the time (`None`, `RTC`, `NTP` or `Manual`) shows up as a diagnostic sensor in Home Assistant, as well as the temperature of the real time clock if a DS3231 is connected.
+With MQTT enabled, the source of the time (`None`, `RTC`, `NTP` or `Manual`) shows up as a diagnostic sensor in Home Assistant, as well as the temperature of the real time clock if a DS3231 is connected. With a real time clock connected, `RTC battery` shows up as a diagnostic battery sensor, which is low if the real time clock had lost its time when the esPINDMD was powered on, as its battery is empty or missing. It is only checked at power on: a restart, e.g. after an update, keeps the last state, and a replaced battery shows up as normal after the next power cycle in which the time was kept. A brand new real time clock shows up as low until its time has been set once and kept over a power cycle.
 
 ## License
 
