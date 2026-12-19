@@ -23,6 +23,7 @@
 #include "display/Logo.hpp"
 #include "display/Sm16380Panel.hpp"
 #include "storage/FlashGuard.hpp"
+#include "storage/Settings.hpp"
 
 namespace display::matrix {
 
@@ -129,6 +130,18 @@ void Matrix::begin() {
   config.seamless = sm16380_seamless;
   config.registers = sm16380_registers.c_str();
   config.reverse_chain = sm16380_reverse_chain;
+  // A pin used twice, e.g. by the SD card, would be taken over by the
+  // driver, so the SD card stops working and the pins can't be fixed in the
+  // configuration file anymore
+  std::string pin_error;
+  if (!storage::settings::pinsFree("display/matrix/pins/", pin_error)) {
+    Serial.printf("Matrix: Not starting, %s\r\n", pin_error.c_str());
+    panel = std::make_unique<NullPanel>(panel_width, panel_height);
+    // Nothing to release on the next restart, the pins belong to others
+    active_config = {0,  0,  0,  0,  -1, -1, -1, -1, -1,
+                     -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    return;
+  }
   // Writes to the internal flash pause the PSRAM, which some drivers
   // stream the picture from
   storage::flash::hooks.hold = holdFlash;

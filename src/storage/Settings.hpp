@@ -111,6 +111,13 @@ bool usablePin(int32_t pin, std::string& error);
 // after these changes instead of the current ones, so two pins can be
 // swapped. Changes leading to a pin used twice are left out, they are
 // rejected when applied. Cleared by clearPendingPins().
+// Checks the pins of the settings starting with prefix, e.g. the matrix
+// pins, against each other and all other pin settings. Loading the
+// configuration doesn't check this, as the result depends on the order.
+// Returns false with the conflict in error if a pin is used twice or can't
+// be used at all.
+bool pinsFree(const char* prefix, std::string& error);
+
 void setPendingPins(std::vector<std::pair<const Setting*, int32_t>> pins);
 void clearPendingPins();
 

@@ -134,6 +134,30 @@ static bool validPin(const Setting& setting, int32_t pin, std::string& error) {
   return true;
 }
 
+bool pinsFree(const char* prefix, std::string& error) {
+  for (size_t i = 0; i < count; i++) {
+    const Setting& setting = all[i];
+    if (!setting.isPin() || strncmp(setting.path, prefix, strlen(prefix))) {
+      continue;
+    }
+    int32_t pin = setting.number();
+    if (pin < 0) continue;
+    std::string reason;
+    if (!usablePin(pin, reason)) {
+      error = std::string(setting.path) + ": " + reason;
+      return false;
+    }
+    for (size_t j = 0; j < count; j++) {
+      const Setting& other = all[j];
+      if (j == i || !other.isPin() || other.number() != pin) continue;
+      error = "GPIO " + std::to_string(pin) + " is used by " + setting.path +
+              " and " + other.path;
+      return false;
+    }
+  }
+  return true;
+}
+
 void setPendingPins(std::vector<std::pair<const Setting*, int32_t>> pins) {
   // Only pins that can be used at all, the others are rejected anyway
   std::string error;
