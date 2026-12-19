@@ -153,7 +153,7 @@ Enter the new value, an empty line keeps the current one
 brightness> 120
 ```
 
-Entries are selected by their number. Changes to the colour of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) and to check for and install firmware updates (`update/check`, `update/install`). The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
+Entries are selected by their number. Changes to the colour of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
 
 ## Time
 
@@ -268,7 +268,7 @@ Two panels need about 2MB of PSRAM. The scan runs from internal RAM, about 20KB 
 | R2    | GPIO5            | GPIO7                         |         |
 | G2    | GPIO6            | GPIO15                        |         |
 | B2    | GPIO7            | GPIO16                        |         |
-| E     | NC               | GPIO9                         | NC      |
+| E     | GPIO18 (A4)      | GPIO9                         | NC      |
 | A     | GPIO14           | GPIO18                        |         |
 | B     | GPIO15           | GPIO8                         |         |
 | C     | GPIO16           | GPIO3                         |         |
@@ -276,6 +276,8 @@ Two panels need about 2MB of PSRAM. The scan runs from internal RAM, about 20KB 
 | CLK   | GPIO8            | GPIO41                        |         |
 | LAT   | GPIO10           | GPIO40                        |         |
 | OE    | GPIO9            | GPIO2                         |         |
+
+E is only used by panels with 32 address rows, e.g. 64x64 panels, on the Metro it is A4.
 
 ### SD Reader Pinout
 

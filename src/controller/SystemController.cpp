@@ -369,6 +369,24 @@ std::vector<controller::Action> SystemController::createActions() {
          if (!on) return ActionResult{true, "Test pattern off"};
          return ActionResult{true, "Test pattern on, run again to turn it off"};
        }});
+  actions.push_back(
+      {"pins/reset",
+       "Set the pins of the matrix, the SD card and the I2C bus back to the "
+       "defaults of this board and reboot, e.g. after a configuration of "
+       "another board was imported",
+       true, nullptr, [this](const std::string&) {
+         if (!storage::settings::resetPinsToDefaults()) {
+           return ActionResult{true, "The pins already are the defaults"};
+         }
+         if (!storage::configuration::Configuration::save()) {
+           return ActionResult{
+               false,
+               "Reset the pins, but saving failed, they are lost on "
+               "the next reboot"};
+         }
+         requestRestart();
+         return ActionResult{true, "Reset the pins to the defaults, rebooting"};
+       }});
   addClockActions(actions);
   return actions;
 }

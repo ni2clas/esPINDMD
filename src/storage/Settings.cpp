@@ -20,6 +20,7 @@
 #include <esp_private/esp_gpio_reserve.h>
 
 #include <cstring>
+#include <type_traits>
 
 #include "application/Clock.hpp"
 #include "application/Sleep.hpp"
@@ -296,6 +297,39 @@ Setting all[] = {
 // clang-format on
 
 const size_t count = sizeof(all) / sizeof(all[0]);
+
+/**
+ * Function used to record the pins of the board. Run during static
+ * initialization, after all[] in this file and before the configuration is
+ * loaded in setup(), so the pin variables still hold their defaults: they are
+ * constants, which are initialized before any code runs.
+ */
+static std::vector<std::pair<Setting*, int32_t>> boardPins() {
+  std::vector<std::pair<Setting*, int32_t>> pins;
+  for (size_t i = 0; i < count; i++) {
+    if (all[i].isPin()) pins.emplace_back(&all[i], all[i].number());
+  }
+  return pins;
+}
+
+static const std::vector<std::pair<Setting*, int32_t>> BOARD_PINS = boardPins();
+
+bool resetPinsToDefaults() {
+  bool changed = false;
+  for (const auto& [setting, pin] : BOARD_PINS) {
+    if (setting->number() == pin) continue;
+    std::visit(
+        [pin](auto* target) {
+          using T = std::remove_pointer_t<decltype(target)>;
+          if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+            *target = static_cast<T>(pin);
+          }
+        },
+        setting->value);
+    changed = true;
+  }
+  return changed;
+}
 
 const char* Setting::name() const {
   const char* last = strrchr(path, '/');
