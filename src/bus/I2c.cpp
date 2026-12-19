@@ -28,7 +28,7 @@ bool I2c::begin() {
                 pins_scl);
   if (!Wire.begin(pins_sda, pins_scl, FREQUENCY)) {
     controller::problems::report(
-        "I2C", "Failed to start the bus on SDA %d and SCL %d, check the pins",
+        PROBLEM, "Failed to start the bus on SDA %d and SCL %d, check the pins",
         pins_sda, pins_scl);
     return false;
   }

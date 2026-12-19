@@ -173,9 +173,11 @@ void SystemController::setupI2c() {
                           sd::pins_mosi,   sd::pins_clk,     sd::pins_cs};
   for (int16_t pin : used) {
     if (pin >= 0 && (pin == i2c::pins_sda || pin == i2c::pins_scl)) {
-      Serial.printf(
-          "SystemController: I2C pin %d is already in use, continuing "
-          "without the light sensor and the RTC\r\n",
+      controller::problems::report(
+          bus::i2c::PROBLEM,
+          "GPIO %d is also used by the matrix or the SD card, so the light "
+          "sensor and the real time clock are not used. Change bus/i2c/pins "
+          "or run the action pins/reset",
           pin);
       return;
     }

@@ -52,6 +52,10 @@ inline uint8_t pins_mosi = DEFAULT_PIN_MOSI;
 inline uint8_t pins_clk = DEFAULT_PIN_CLK;
 inline uint8_t pins_cs = DEFAULT_PIN_CS;
 
+// Titles of the problems shown in the web interface
+constexpr const char* PROBLEM = "SD card";
+constexpr const char* INDEX_PROBLEM = "GIF index";
+
 // Play the GIFs in random order instead of the order of the index
 inline bool play_random = true;
 

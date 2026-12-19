@@ -91,7 +91,7 @@ The certificate of the broker has to contain the hostname or IP address set in `
 
 Once connected to a network, the esPINDMD serves a web interface at `https://esPINDMD-xxxxxx.local` (or its IP address). It shows the state of the device, controls the display, offers all settings and the actions of the menu, and installs firmware updates.
 
-Problems the device runs into are shown in a red banner above every page until they are resolved, together with what to do about them. These are a matrix driver that fails to start with the current settings (e.g. an unsupported panel size), invalid values in the `config.json` on the SD card that were ignored, a failed save, a failed MQTT connection (e.g. wrong credentials or unusable certificates), a failed update check or installation, and an I2C bus that can't be started on the configured pins. The serial console logs the same messages.
+Problems the device runs into are shown in a red banner above every page until they are resolved, together with what to do about them. These are a matrix driver that fails to start with the current settings (e.g. an unsupported panel size), matrix or I2C pins that are also used by something else, e.g. the SD card (fixed by changing them or by the action `pins/reset`), SD card pins that didn't work and were replaced by the defaults of the board, a GIF index that can't be written or read, invalid values in the `config.json` on the SD card that were ignored, a failed save, a failed MQTT connection (e.g. wrong credentials or unusable certificates), a failed update check or installation, and an I2C bus that can't be started on the configured pins. The serial console logs the same messages.
 
 ### HTTPS
 

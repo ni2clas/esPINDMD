@@ -136,7 +136,10 @@ void Matrix::begin() {
   // configuration file anymore
   std::string pin_error;
   if (!storage::settings::pinsFree("display/matrix/pins/", pin_error)) {
-    Serial.printf("Matrix: Not starting, %s\r\n", pin_error.c_str());
+    controller::problems::report(
+        PROBLEM,
+        "Not started, %s. Change the pins or run the action pins/reset",
+        pin_error.c_str());
     panel = std::make_unique<NullPanel>(panel_width, panel_height);
     // Nothing to release on the next restart, the pins belong to others
     active_config = {0,  0,  0,  0,  -1, -1, -1, -1, -1,

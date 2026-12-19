@@ -36,6 +36,9 @@ inline int8_t pins_scl = SCL;
 
 constexpr uint32_t FREQUENCY = 100000;
 
+// Title of the problems of the bus shown in the web interface
+constexpr const char* PROBLEM = "I2C";
+
 /**
  * The I2C bus of the STEMMA QT / Qwiic connector, shared by all optional
  * I2C devices, e.g. the light sensor and the real time clock. All devices

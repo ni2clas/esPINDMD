@@ -18,6 +18,8 @@
 
 #include <algorithm>
 
+#include "controller/Problems.hpp"
+
 namespace storage::sd {
 
 /**
@@ -62,7 +64,11 @@ bool Sd::begin() {
     mounted = mount(DEFAULT_PIN_CLK, DEFAULT_PIN_MISO, DEFAULT_PIN_MOSI,
                     DEFAULT_PIN_CS);
     if (mounted) {
-      Serial.println("SD: Default pins work, the configured ones are wrong");
+      controller::problems::report(
+          PROBLEM,
+          "The configured pins didn't work, using and saving the default "
+          "pins of the board (MISO %u, MOSI %u, CLK %u, CS %u)",
+          DEFAULT_PIN_MISO, DEFAULT_PIN_MOSI, DEFAULT_PIN_CLK, DEFAULT_PIN_CS);
       _default_pins = true;
       restoreWorkingPins();
     }
@@ -351,7 +357,10 @@ bool GifIndex::build(const IndexProgress& progress) {
   IndexSignature signature = scan();
   FsFile index;
   if (!index.open(INDEX_TMP_PATH, O_WRONLY | O_CREAT | O_TRUNC)) {
-    Serial.println("SD: Failed to create the index");
+    controller::problems::report(
+        INDEX_PROBLEM,
+        "Failed to create the GIF index, new or changed GIFs are not played. "
+        "Check that the SD card isn't full or write protected");
     return false;
   }
 
@@ -387,9 +396,13 @@ bool GifIndex::build(const IndexProgress& progress) {
   // Closing flushes the file, a failure means the data is not on the card
   ok = index.close() && ok;
   if (!ok || !Sd::replaceFile(INDEX_TMP_PATH, INDEX_PATH)) {
-    Serial.println("SD: Failed to write the index");
+    controller::problems::report(
+        INDEX_PROBLEM,
+        "Failed to write the GIF index, new or changed GIFs are not played. "
+        "Check that the SD card isn't full or write protected");
     return false;
   }
+  controller::problems::clear(INDEX_PROBLEM);
   Serial.printf("SD: Indexed %lu GIFs in %lu ms\r\n",
                 static_cast<unsigned long>(count),
                 static_cast<unsigned long>(millis() - start));
@@ -406,7 +419,13 @@ bool GifIndex::open() {
   _recent_size = 0;
   IndexSignature signature;
   if (!readSignature(signature) || !_file.open(INDEX_PATH, O_RDONLY)) {
-    Serial.println("SD: No GIF index available");
+    // Keeps the reason if building the index failed
+    if (!controller::problems::active(INDEX_PROBLEM)) {
+      controller::problems::report(
+          INDEX_PROBLEM, "Failed to read the GIF index, no GIFs are played");
+    } else {
+      Serial.println("SD: No GIF index available");
+    }
     return false;
   }
   // The first record is the header
