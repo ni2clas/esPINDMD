@@ -20,9 +20,10 @@
 #include "controller/Problems.hpp"
 #include "update/Version.hpp"
 
-static void startI2c(bool light);
+static void startI2c(bool light, bool climate);
 static void stopUnusedI2c(const sensor::light::LightSensor* light,
-                          const rtc::Rtc* rtc);
+                          const rtc::Rtc* rtc,
+                          const sensor::climate::Shtc3* climate);
 
 /**
  * Function used to initialize the SystemController
@@ -35,10 +36,10 @@ void SystemController::begin() {
   // anything is shown on the matrix. It needs the time of the RTC, as the
   // timer of the deep sleep is not accurate.
   controller::deep_sleep::DeepSleep::resumeIfEarly([](time_t& now) {
-    startI2c(false);
+    startI2c(false, false);
     std::unique_ptr<rtc::Rtc> rtc = rtc::find();
     bool ok = rtc && rtc->read(now);
-    stopUnusedI2c(nullptr, nullptr);
+    stopUnusedI2c(nullptr, nullptr, nullptr);
     return ok;
   });
   // The matrix is on after powering on or any other boot, also within the
@@ -190,16 +191,17 @@ static bool externalI2cPinsFree() {
 /**
  * Function used to start the I2C buses: the external one of the STEMMA QT /
  * Qwiic port if its pins are free, and the onboard one of the board for its
- * real time clock
+ * real time clock and its temperature and humidity sensor
  *
  * @param light Whether the light sensor is going to be searched for
+ * @param climate Whether the onboard SHTC3 is going to be searched for
  */
-static void startI2c(bool light) {
+static void startI2c(bool light, bool climate) {
   namespace i2c = bus::i2c;
   if ((light || rtc::enable) && externalI2cPinsFree()) {
     i2c::external().begin(i2c::pins_sda, i2c::pins_scl);
   }
-  if (rtc::enable && i2c::internal()) {
+  if ((rtc::enable || climate) && i2c::internal()) {
     i2c::internal()->begin(i2c::INTERNAL_SDA, i2c::INTERNAL_SCL);
   }
 }
@@ -208,29 +210,44 @@ static void startI2c(bool light) {
  * Function used to release the pins of the buses without a device found
  */
 static void stopUnusedI2c(const sensor::light::LightSensor* light,
-                          const rtc::Rtc* rtc) {
+                          const rtc::Rtc* rtc,
+                          const sensor::climate::Shtc3* climate) {
   namespace i2c = bus::i2c;
   if (!light && !(rtc && &rtc->bus() == &i2c::external())) {
     i2c::external().end();
   }
-  if (i2c::internal() && !(rtc && &rtc->bus() == i2c::internal())) {
+  if (i2c::internal() && !climate && !(rtc && &rtc->bus() == i2c::internal())) {
     i2c::internal()->end();
   }
 }
 
 /**
  * Function used to look for the optional light sensor on the external I2C
- * bus and for a real time clock on both buses. Without any device found
- * on a bus, its pins are released again.
+ * bus, for a real time clock on both buses and for the temperature and
+ * humidity sensor on the onboard bus. Without any device found on a bus,
+ * its pins are released again.
  */
 void SystemController::setupI2c() {
-  if (!sensor::light::enable && !rtc::enable) return;
-  startI2c(sensor::light::enable);
+  namespace climate = sensor::climate;
+  if (!sensor::light::enable && !rtc::enable && !climate::enable) return;
+  startI2c(sensor::light::enable, climate::enable);
   if (sensor::light::enable && bus::i2c::external().started()) {
     _light = sensor::light::find(bus::i2c::external());
   }
   if (rtc::enable) _rtc = rtc::find();
-  stopUnusedI2c(_light.get(), _rtc.get());
+  // Only searched on the onboard bus, its address is also used by I2C
+  // multiplexers, which would take the commands as a channel selection
+  bus::i2c::I2c* internal = bus::i2c::internal();
+  if (climate::enable && internal && internal->started()) {
+    _climate = std::make_unique<climate::Shtc3>(*internal);
+    if (_climate->probe()) {
+      Serial.printf("Climate: Found a %s at 0x%02X on the %s bus\r\n",
+                    _climate->name(), _climate->address(), internal->name());
+    } else {
+      _climate.reset();
+    }
+  }
+  stopUnusedI2c(_light.get(), _rtc.get(), _climate.get());
 }
 
 /**
@@ -298,6 +315,13 @@ void SystemController::setupMqtt() {
   }
   if (_rtc) {
     handlers.get_rtc_battery_low = [this]() { return _rtc->lostAtPowerOn(); };
+  }
+  // The temperature and humidity are only exposed if a SHTC3 was found
+  if (_climate) {
+    handlers.get_climate = [this]() {
+      return network::mqtt::Climate{_climate->temperature(),
+                                    _climate->humidity()};
+    };
   }
   handlers.get_sleep = []() {
     return network::mqtt::SleepState{application::sleep::enable,
@@ -554,6 +578,13 @@ storage::settings::Unavailable SystemController::unavailable(
                   "reboot",
             true};
   }
+  // The SHTC3 is only searched for on boot
+  if (value == &sensor::climate::offset && !_climate) {
+    return {sensor::climate::enable
+                ? "Needs the onboard SHTC3 of the board, found on boot"
+                : "Needs the SHTC3, turn on sensor/climate/enable and reboot",
+            true};
+  }
   // Settings of another setting, nothing to turn off
   storage::settings::Dependency needs = dependency(setting);
   if (!needs.met()) return {needs.reason};
@@ -705,6 +736,14 @@ void SystemController::printDeviceInfo() {
     }
     Serial.print("\r\n");
   }
+  if (!_climate) {
+    Serial.println("Climate:   Not connected");
+  } else if (!_climate->responding()) {
+    Serial.printf("Climate:   %s not responding\r\n", _climate->name());
+  } else {
+    Serial.printf("Climate:   %s, %.1f C, %.1f %%\r\n", _climate->name(),
+                  _climate->temperature(), _climate->humidity());
+  }
   if (!_light) {
     Serial.println("Light:     Not connected");
   } else if (!_light->responding()) {
@@ -785,6 +824,17 @@ void SystemController::fillState(JsonObject state) {
   colour["r"] = application::clock::colour_r;
   colour["g"] = application::clock::colour_g;
   colour["b"] = application::clock::colour_b;
+
+  JsonObject climate = state["climate"].to<JsonObject>();
+  climate["connected"] = _climate != nullptr;
+  if (_climate) {
+    climate["model"] = _climate->name();
+    climate["responding"] = _climate->responding();
+    if (_climate->responding()) {
+      climate["temperature"] = _climate->temperature();
+      climate["humidity"] = _climate->humidity();
+    }
+  }
 
   JsonObject light = state["light"].to<JsonObject>();
   light["connected"] = _light != nullptr;
@@ -1147,6 +1197,7 @@ void SystemController::systemLoop() {
     if (_mqtt) _mqtt->publishIlluminance();
   }
   if (_rtc && _rtc->loop() && _mqtt) _mqtt->publishRtcTemperature();
+  if (_climate && _climate->loop() && _mqtt) _mqtt->publishClimate();
   if (_clock && _clock->loop() && _mqtt) _mqtt->publishTimeSource();
 
   if (_config_dirty && millis() - _config_changed_at >= SAVE_DELAY_MS) {
