@@ -36,3 +36,6 @@
 .vscode
 doc
 __pycache__/
+
+# Automatically generated
+.gitignore.optional
