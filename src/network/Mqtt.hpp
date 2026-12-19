@@ -88,6 +88,11 @@ constexpr const char* PAYLOAD_INSTALL = "install";
 constexpr uint32_t ILLUMINANCE_MIN_INTERVAL_MS = 5000;
 constexpr uint32_t ILLUMINANCE_MAX_INTERVAL_MS = 5 * 60 * 1000;
 constexpr float ILLUMINANCE_CHANGE = 0.05f;
+// The temperature and humidity are published if they changed by at least
+// this much, otherwise every few minutes
+constexpr float TEMPERATURE_CHANGE = 0.2f;
+constexpr float HUMIDITY_CHANGE = 1.0f;
+constexpr uint32_t CLIMATE_MAX_INTERVAL_MS = 5 * 60 * 1000;
 // Options of the GIF order select
 constexpr const char* GIF_ORDER_RANDOM = "Random";
 constexpr const char* GIF_ORDER_SEQUENTIAL = "Sequential";
@@ -153,6 +158,15 @@ struct ShowTimes {
 };
 
 /**
+ * Temperature and relative humidity of the onboard sensor, NAN while it
+ * provides no readings
+ */
+struct Climate {
+  float temperature;
+  float humidity;
+};
+
+/**
  * Functions used to connect the MQTT component to the rest of the system
  */
 struct Handlers {
@@ -176,6 +190,8 @@ struct Handlers {
   // Only set if a real time clock is connected. Whether it had lost its
   // time at power on, which points to an empty or missing battery.
   std::function<bool()> get_rtc_battery_low;
+  // Only set if the board has a temperature and humidity sensor
+  std::function<Climate()> get_climate;
   std::function<SleepState()> get_sleep;
   std::function<void(bool enable)> on_sleep_enable;
   // Returns false if the time is invalid
@@ -193,7 +209,8 @@ struct Handlers {
  * is exposed as a sensor and the automatic brightness as a switch. The
  * source of the time is exposed as a diagnostic sensor, as well as the
  * battery state and the temperature of the real time clock if one is
- * connected.
+ * connected. The temperature and humidity of the onboard sensor are exposed
+ * as sensors, if the board has one.
  */
 class Mqtt {
  private:
@@ -240,6 +257,9 @@ class Mqtt {
   std::string _rtc_temperature_state_topic;
   std::string _rtc_availability_topic;
   std::string _rtc_battery_state_topic;
+  std::string _temperature_state_topic;
+  std::string _humidity_state_topic;
+  std::string _climate_availability_topic;
   std::string _sleep_enable_state_topic;
   std::string _sleep_enable_command_topic;
   std::string _sleep_start_state_topic;
@@ -254,6 +274,11 @@ class Mqtt {
   float _published_lux = -1;
   uint32_t _published_lux_at = 0;
   bool _published_lux_once = false;
+  // Last published temperature and humidity, NAN if published as
+  // unavailable
+  Climate _published_climate = {NAN, NAN};
+  uint32_t _published_climate_at = 0;
+  bool _published_climate_once = false;
 
   bool connect();
   bool setupTls();
@@ -262,6 +287,7 @@ class Mqtt {
   void publishDiscovery();
   void publishLightSensorDiscovery(const std::string& prefix);
   void publishClockDiscovery(const std::string& prefix);
+  void publishClimateDiscovery(const std::string& prefix);
   void publishSleepDiscovery(const std::string& prefix);
   void publishShowTimeDiscovery(const std::string& prefix);
   void onMessage(char* topic, uint8_t* payload, size_t length);
@@ -280,6 +306,7 @@ class Mqtt {
   void publishTimeSource();
   void publishRtcTemperature();
   void publishRtcBattery();
+  void publishClimate(bool force = false);
   void publishSleepState();
   void publishShowTimeState();
   // Marks the device as unavailable and disconnects, e.g. before a deep

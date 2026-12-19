@@ -32,6 +32,7 @@
 #include "network/Wifi.hpp"
 #include "rtc/Rtc.hpp"
 #include "sensor/LightSensor.hpp"
+#include "sensor/Shtc3.hpp"
 #include "storage/Sd.hpp"
 #include "update/Ota.hpp"
 
@@ -284,6 +285,8 @@ Setting all[] = {
   {"rtc/enable", &rtc::enable, 0, 1, REBOOT, "Keep the time using a real time clock: a connected DS3231 or the onboard PCF85063 of the board"},
 
   // Sensor configuration
+  {"sensor/climate/enable", &sensor::climate::enable, 0, 1, REBOOT, "Measure the temperature and humidity using the onboard SHTC3 of the board, if it has one"},
+  {"sensor/climate/offset", &sensor::climate::offset, -100, 100, NONE, "Correction of the measured temperature in tenths of a degree, e.g. -30 for 3 degrees less, as the board warms up the sensor. The humidity is corrected to match."},
   {"sensor/light/enable", &light::enable, 0, 1, REBOOT, "Dim the matrix using a BH1750, LTR-303 or LTR-329 light sensor, if connected"},
   {"sensor/light/lux", &light::full_lux, 1, 65535, NONE, "Ambient light in lux at which the full brightness is used"},
 

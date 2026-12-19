@@ -233,6 +233,9 @@ void Mqtt::begin(const std::string& hostname) {
   _rtc_temperature_state_topic = base + "/rtc/temperature";
   _rtc_availability_topic = base + "/rtc/availability";
   _rtc_battery_state_topic = base + "/rtc/battery_low";
+  _temperature_state_topic = base + "/climate/temperature";
+  _humidity_state_topic = base + "/climate/humidity";
+  _climate_availability_topic = base + "/climate/availability";
   _sleep_enable_state_topic = base + "/sleep/enable/state";
   _sleep_enable_command_topic = base + "/sleep/enable/set";
   _sleep_start_state_topic = base + "/sleep/start/state";
@@ -345,6 +348,7 @@ bool Mqtt::connect() {
   publishTimeSource();
   publishRtcTemperature();
   publishRtcBattery();
+  publishClimate(true);
   publishSleepState();
   publishShowTimeState();
   return true;
@@ -456,6 +460,7 @@ void Mqtt::publishDiscovery() {
 
   publishLightSensorDiscovery(prefix);
   publishClockDiscovery(prefix);
+  publishClimateDiscovery(prefix);
   publishSleepDiscovery(prefix);
   publishShowTimeDiscovery(prefix);
 }
@@ -697,6 +702,51 @@ void Mqtt::publishClockDiscovery(const std::string& prefix) {
 }
 
 /**
+ * Function used to publish the discovery of the temperature and humidity
+ * sensors, they are removed if the board has no such sensor
+ */
+void Mqtt::publishClimateDiscovery(const std::string& prefix) {
+  struct ClimateEntity {
+    const char* id;
+    const char* name;
+    const char* device_class;
+    const char* unit;
+    const std::string& state_topic;
+  };
+  const ClimateEntity entities[] = {
+      {"temperature", "Temperature", "temperature", "\u00b0C",
+       _temperature_state_topic},
+      {"humidity", "Humidity", "humidity", "%", _humidity_state_topic},
+  };
+  for (const ClimateEntity& entity : entities) {
+    std::string topic =
+        prefix + "/sensor/" + _node_id + "/" + entity.id + "/config";
+    if (!_handlers.get_climate) {
+      // An empty retained payload removes the entity
+      _mqtt_client.publish(topic.c_str(), "", true);
+      continue;
+    }
+    JsonDocument doc;
+    addDevice(doc);
+    doc["name"] = entity.name;
+    doc["unique_id"] = _node_id + "_" + entity.id;
+    doc["device_class"] = entity.device_class;
+    doc["state_class"] = "measurement";
+    doc["unit_of_measurement"] = entity.unit;
+    doc["suggested_display_precision"] = 1;
+    doc["availability_mode"] = "all";
+    doc["availability"][0]["topic"] = _availability_topic;
+    doc["availability"][1]["topic"] = _climate_availability_topic;
+    doc["state_topic"] = entity.state_topic;
+    std::string payload;
+    serializeJson(doc, payload);
+    if (!_mqtt_client.publish(topic.c_str(), payload.c_str(), true)) {
+      Serial.printf("MQTT: Failed to publish %s discovery!\r\n", entity.id);
+    }
+  }
+}
+
+/**
  * Function used to publish the current state of the matrix
  */
 void Mqtt::publishLightState() {
@@ -844,6 +894,43 @@ void Mqtt::publishRtcTemperature() {
   }
   _mqtt_client.publish(_rtc_availability_topic.c_str(),
                        available ? "online" : "offline", true);
+}
+
+/**
+ * Function used to publish the temperature and humidity of the onboard
+ * sensor. Small changes are only published every few minutes.
+ *
+ * @param force Publish even if the values barely changed
+ */
+void Mqtt::publishClimate(bool force) {
+  if (!_mqtt_client.connected() || !_handlers.get_climate) return;
+  Climate climate = _handlers.get_climate();
+  bool available = !std::isnan(climate.temperature);
+  bool was_available = !std::isnan(_published_climate.temperature);
+  if (!force && _published_climate_once && available == was_available) {
+    if (!available) return;
+    bool changed =
+        std::fabs(climate.temperature - _published_climate.temperature) >=
+            TEMPERATURE_CHANGE ||
+        std::fabs(climate.humidity - _published_climate.humidity) >=
+            HUMIDITY_CHANGE;
+    if (!changed &&
+        millis() - _published_climate_at < CLIMATE_MAX_INTERVAL_MS) {
+      return;
+    }
+  }
+  if (available) {
+    char value[16];
+    snprintf(value, sizeof(value), "%.2f", climate.temperature);
+    _mqtt_client.publish(_temperature_state_topic.c_str(), value, true);
+    snprintf(value, sizeof(value), "%.1f", climate.humidity);
+    _mqtt_client.publish(_humidity_state_topic.c_str(), value, true);
+  }
+  _mqtt_client.publish(_climate_availability_topic.c_str(),
+                       available ? "online" : "offline", true);
+  _published_climate = available ? climate : Climate{NAN, NAN};
+  _published_climate_at = millis();
+  _published_climate_once = true;
 }
 
 /**

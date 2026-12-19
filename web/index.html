@@ -393,6 +393,9 @@ function render(s) {
     : [(s.rtc.model ? s.rtc.model + ", " : "") + (s.rtc.valid ? "time valid" : "time lost")
       + (s.rtc.battery_low ? ", battery low" : ""), s.rtc.valid && !s.rtc.battery_low ? "ok" : "warn"];
   fill("s-sensors", [
+    s.climate && s.climate.connected && ["Temperature", s.climate.responding ? s.climate.temperature.toFixed(1) + " °C" : "Not responding",
+      s.climate.responding ? "" : "bad"],
+    s.climate && s.climate.connected && s.climate.responding && ["Humidity", s.climate.humidity.toFixed(1) + " %"],
     ["Light sensor", light[0], light[1]],
     ["RTC", rtc[0], rtc[1]],
     s.rtc.temperature !== undefined && ["RTC temperature", s.rtc.temperature.toFixed(2) + " °C"],

@@ -33,6 +33,7 @@
 #include "network/Wifi.hpp"
 #include "rtc/Rtc.hpp"
 #include "sensor/LightSensor.hpp"
+#include "sensor/Shtc3.hpp"
 #include "storage/Configuration.hpp"
 #include "storage/Sd.hpp"
 #include "update/Ota.hpp"
@@ -82,6 +83,8 @@ class SystemController {
   std::unique_ptr<sensor::light::LightSensor> _light;
   // Optional, only set if a real time clock was found
   std::unique_ptr<rtc::Rtc> _rtc;
+  // Optional, only set if the board has an onboard SHTC3
+  std::unique_ptr<sensor::climate::Shtc3> _climate;
   // Software components
   std::unique_ptr<application::clock::Clock> _clock;
   std::unique_ptr<network::mqtt::Mqtt> _mqtt;
