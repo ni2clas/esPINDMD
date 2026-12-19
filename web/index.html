@@ -388,9 +388,10 @@ function render(s) {
       : ["MQTT security", "TLS, " + s.mqtt.trust + (s.mqtt.client_certificate ? ", client certificate" : ""), "ok"]),
   ]);
   const light = !s.light.connected ? ["Not connected", ""] : !s.light.responding ? ["Not responding", "bad"]
-    : [s.light.lux.toFixed(1) + " lx", "ok"];
+    : [(s.light.model ? s.light.model + ", " : "") + s.light.lux.toFixed(1) + " lx", "ok"];
   const rtc = !s.rtc.connected ? ["Not connected", ""] : !s.rtc.responding ? ["Not responding", "bad"]
-    : [(s.rtc.model ? s.rtc.model + ", " : "") + (s.rtc.valid ? "time valid" : "time lost"), s.rtc.valid ? "ok" : "warn"];
+    : [(s.rtc.model ? s.rtc.model + ", " : "") + (s.rtc.valid ? "time valid" : "time lost")
+      + (s.rtc.battery_low ? ", battery low" : ""), s.rtc.valid && !s.rtc.battery_low ? "ok" : "warn"];
   fill("s-sensors", [
     ["Light sensor", light[0], light[1]],
     ["RTC", rtc[0], rtc[1]],

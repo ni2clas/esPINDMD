@@ -16,6 +16,8 @@
 
 #include "Rtc.hpp"
 
+#include <esp_attr.h>
+#include <esp_system.h>
 #include <time.h>
 
 #include "rtc/Ds3231.hpp"
@@ -170,6 +172,15 @@ bool Rtc::responding() const { return _responding; }
 
 bool Rtc::valid() const { return _responding && _valid; }
 
+bool Rtc::lostAtPowerOn() const { return _lost_at_power_on; }
+
+// Whether the RTC lost its time at the last power on, kept in memory that
+// survives restarts and deep sleep. The marker tells it apart from the
+// random content after a power on.
+constexpr uint32_t POWER_ON_MARKER = 0x52544331;
+RTC_NOINIT_ATTR static uint32_t power_on_marker;
+RTC_NOINIT_ATTR static bool lost_at_power_on;
+
 float Rtc::temperature() const { return _temperature; }
 
 std::unique_ptr<Rtc> find() {
@@ -191,6 +202,13 @@ std::unique_ptr<Rtc> find() {
   }
   Serial.printf("RTC: Found a %s at 0x%02X on the %s bus\r\n", found->name(),
                 found->address(), found->bus().name());
+  bool power_on = esp_reset_reason() == ESP_RST_POWERON ||
+                  power_on_marker != POWER_ON_MARKER;
+  // A restart keeps the state of the power on, a time lost since then,
+  // e.g. on a brownout, counts as well
+  found->_lost_at_power_on = !found->valid() || (!power_on && lost_at_power_on);
+  lost_at_power_on = found->_lost_at_power_on;
+  power_on_marker = POWER_ON_MARKER;
   if (!found->valid()) {
     Serial.println(
         "RTC: The RTC lost its time, check the battery. It is set on the "

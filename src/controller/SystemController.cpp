@@ -227,8 +227,7 @@ void SystemController::setupI2c() {
   if (!sensor::light::enable && !rtc::enable) return;
   startI2c(sensor::light::enable);
   if (sensor::light::enable && bus::i2c::external().started()) {
-    _light = std::make_unique<sensor::light::LightSensor>(bus::i2c::external());
-    if (!_light->begin()) _light.reset();
+    _light = sensor::light::find(bus::i2c::external());
   }
   if (rtc::enable) _rtc = rtc::find();
   stopUnusedI2c(_light.get(), _rtc.get());
@@ -296,6 +295,9 @@ void SystemController::setupMqtt() {
   // The temperature of the RTC is only exposed if a RTC is connected
   if (_rtc && _rtc->hasTemperature()) {
     handlers.get_rtc_temperature = [this]() { return _rtc->temperature(); };
+  }
+  if (_rtc) {
+    handlers.get_rtc_battery_low = [this]() { return _rtc->lostAtPowerOn(); };
   }
   handlers.get_sleep = []() {
     return network::mqtt::SleepState{application::sleep::enable,
@@ -547,7 +549,7 @@ storage::settings::Unavailable SystemController::unavailable(
        value == &sensor::light::full_lux) &&
       !_light) {
     return {sensor::light::enable
-                ? "Needs a connected BH1750 light sensor, found on boot"
+                ? "Needs a connected light sensor, found on boot"
                 : "Needs the light sensor, turn on sensor/light/enable and "
                   "reboot",
             true};
@@ -697,6 +699,7 @@ void SystemController::printDeviceInfo() {
     Serial.printf("RTC:       %s on the %s bus, %s", _rtc->name(),
                   _rtc->bus().name(),
                   _rtc->valid() ? "time valid" : "time lost");
+    if (_rtc->lostAtPowerOn()) Serial.print(", battery low");
     if (_rtc->hasTemperature()) {
       Serial.printf(", %.2f C", _rtc->temperature());
     }
@@ -705,9 +708,9 @@ void SystemController::printDeviceInfo() {
   if (!_light) {
     Serial.println("Light:     Not connected");
   } else if (!_light->responding()) {
-    Serial.println("Light:     Not responding");
+    Serial.printf("Light:     %s not responding\r\n", _light->name());
   } else {
-    Serial.printf("Light:     %.1f lx\r\n", _light->lux());
+    Serial.printf("Light:     %s, %.1f lx\r\n", _light->name(), _light->lux());
   }
   if (_web && _web->started()) {
     Serial.printf("Web:       https://%s.local\r\n", _wifi->hostname().c_str());
@@ -786,6 +789,7 @@ void SystemController::fillState(JsonObject state) {
   JsonObject light = state["light"].to<JsonObject>();
   light["connected"] = _light != nullptr;
   if (_light) {
+    light["model"] = _light->name();
     light["responding"] = _light->responding();
     if (_light->responding()) light["lux"] = _light->lux();
   }
@@ -796,6 +800,7 @@ void SystemController::fillState(JsonObject state) {
     rtc["model"] = _rtc->name();
     rtc["responding"] = _rtc->responding();
     rtc["valid"] = _rtc->valid();
+    rtc["battery_low"] = _rtc->lostAtPowerOn();
     float temperature = _rtc->temperature();
     if (!isnan(temperature)) rtc["temperature"] = temperature;
   }
