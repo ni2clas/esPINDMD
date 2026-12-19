@@ -302,15 +302,15 @@ The optional light sensor and real time clock are connected to the I2C bus of th
 
 | I2C | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default      |
 |:---:|:----------------:|:-----------------------------:|:------------:|
-| SDA | GPIO47           | GPIO47                        | SDA of board |
-| SCL | GPIO48           | GPIO48                        | SCL of board |
+| SDA | GPIO47           | GPIO46 (GPIO header)          | SDA of board |
+| SCL | GPIO48           | GPIO45 (GPIO header)          | SCL of board |
 
 ### Waveshare ESP32-S3-RGB-Matrix
 
 The [Waveshare ESP32-S3-RGB-Matrix](https://www.waveshare.com/esp32-s3-rgb-matrix.htm) is a driver board with a HUB75 connector, a TF card slot and its own power input for the panels. Its ESP32-S3-WROOM-2-N32R16V module has 32MB of octal flash and 16MB of octal PSRAM, so each of the two firmware slots for updates has 12.5MB. The `waveshare_esp32_s3_rgb_matrix` environment uses the pins of the board as defaults, see the tables above and [`configurations/waveshare_esp32_s3_rgb_matrix_config.json`](configurations/waveshare_esp32_s3_rgb_matrix_config.json). Flash it using the USB-C port; if it isn't detected, hold BOOT while pressing RESET.
 
 - The TF card slot is used in SPI mode, the firmware reads its D0, CMD and D3 lines as MISO, MOSI and CS.
-- The onboard sensors and audio parts (SHTC3, QMI8658, ES8311, ES7210) are not used. Its PCF85063 real time clock is not supported either, the esPINDMD only supports a DS3231. A BH1750 light sensor or a DS3231 can be added to its I2C bus, their addresses don't conflict with the onboard parts. GPIO47 and GPIO48 run at 1.8V on this module, the board shifts them to 3.3V for the bus.
+- The onboard sensors and audio parts (SHTC3, QMI8658, ES8311, ES7210) are not used. Its PCF85063 real time clock is not supported either, the esPINDMD only supports a DS3231. - A BH1750 light sensor or a DS3231 is connected to the 4 pin GPIO header, which has GND, 3V3, GPIO46 (SDA) and GPIO45 (SCL) from pin 4 down, the order of a STEMMA QT / Qwiic cable. The onboard I2C bus on GPIO47 and GPIO48 has no connector. GPIO45 and GPIO46 are strapping pins, the pull-ups of the sensor boards keep them high during a reset, which this board boots with as its flash voltage is set by an eFuse.
 - The flash uses GPIO33 to GPIO37, these pins can't be used for anything else.
 
 ### Light Sensor
