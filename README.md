@@ -270,20 +270,20 @@ Two panels need about 2MB of PSRAM. The scan runs from internal RAM, about 20KB 
 
 | HUB75 | ESP32-S3 (Metro) | Waveshare ESP32-S3-RGB-Matrix | Default |
 |:-----:|:----------------:|:-----------------------------:|:-------:|
-| R1    | GPIO2            | GPIO4                         |         |
-| G1    | GPIO3            | GPIO5                         |         |
-| B1    | GPIO4            | GPIO6                         |         |
-| R2    | GPIO5            | GPIO7                         |         |
-| G2    | GPIO6            | GPIO15                        |         |
-| B2    | GPIO7            | GPIO16                        |         |
+| R1    | GPIO2            | GPIO4                         | GPIO4   |
+| G1    | GPIO3            | GPIO5                         | GPIO5   |
+| B1    | GPIO4            | GPIO6                         | GPIO38  |
+| R2    | GPIO5            | GPIO7                         | GPIO40  |
+| G2    | GPIO6            | GPIO15                        | GPIO41  |
+| B2    | GPIO7            | GPIO16                        | GPIO42  |
 | E     | GPIO18 (A4)      | GPIO9                         | NC      |
-| A     | GPIO14           | GPIO18                        |         |
-| B     | GPIO15           | GPIO8                         |         |
-| C     | GPIO16           | GPIO3                         |         |
-| D     | GPIO17           | GPIO42                        |         |
-| CLK   | GPIO8            | GPIO41                        |         |
-| LAT   | GPIO10           | GPIO40                        |         |
-| OE    | GPIO9            | GPIO2                         |         |
+| A     | GPIO14           | GPIO18                        | GPIO0   |
+| B     | GPIO15           | GPIO8                         | GPIO1   |
+| C     | GPIO16           | GPIO3                         | GPIO2   |
+| D     | GPIO17           | GPIO42                        | GPIO3   |
+| CLK   | GPIO8            | GPIO41                        | GPIO15  |
+| LAT   | GPIO10           | GPIO40                        | GPIO18  |
+| OE    | GPIO9            | GPIO2                         | GPIO16  |
 
 E is only used by panels with 32 address rows, e.g. 64x64 panels, on the Metro it is A4.
 
