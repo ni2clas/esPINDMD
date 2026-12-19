@@ -37,23 +37,42 @@ constexpr unsigned char OID_SERVER_AUTH[] = {0x2b, 0x06, 0x01, 0x05,
 constexpr size_t SERIAL_LENGTH = 16;
 
 /**
- * Function used to generate an ECDSA key pair inside PSA and copy it into
- * a PK context, as used for signing the certificate
+ * Function used to generate an ECDSA or RSA key pair inside PSA and copy it
+ * into a PK context, as used for signing the certificate
  */
 bool generateKey(mbedtls_pk_context& pk) {
   if (psa_crypto_init() != PSA_SUCCESS) return false;
+  const KeyAlgorithm& key = keyAlgorithm();
   psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
-  psa_set_key_type(&attributes,
-                   PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
-  psa_set_key_bits(&attributes, keyAlgorithm().bits);
+  if (key.type == KeyType::RSA) {
+    psa_set_key_type(&attributes, PSA_KEY_TYPE_RSA_KEY_PAIR);
+    psa_set_key_algorithm(&attributes, PSA_ALG_RSA_PKCS1V15_SIGN(key.hash));
+  } else {
+    psa_set_key_type(&attributes,
+                     PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
+    psa_set_key_algorithm(&attributes, PSA_ALG_ECDSA(key.hash));
+  }
+  psa_set_key_bits(&attributes, key.bits);
   psa_set_key_usage_flags(&attributes,
                           PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_EXPORT);
-  psa_set_key_algorithm(&attributes, PSA_ALG_ECDSA(keyAlgorithm().hash));
   psa_key_id_t key_id = 0;
   if (psa_generate_key(&attributes, &key_id) != PSA_SUCCESS) return false;
   bool ok = mbedtls_pk_copy_from_psa(key_id, &pk) == 0;
   psa_destroy_key(key_id);
   return ok;
+}
+
+/**
+ * Function used to get the key usage: signing the handshakes, and with RSA
+ * also the key exchange of the TLS 1.2 cipher suites without ECDHE, which
+ * encrypt the secret with the key
+ */
+unsigned char keyUsage() {
+  unsigned char usage = MBEDTLS_X509_KU_DIGITAL_SIGNATURE;
+  if (keyAlgorithm().type == KeyType::RSA) {
+    usage |= MBEDTLS_X509_KU_KEY_ENCIPHERMENT;
+  }
+  return usage;
 }
 
 }  // namespace
@@ -173,8 +192,7 @@ bool Certificate::generate(const std::string& hostname) {
          mbedtls_x509write_crt_set_validity(&crt, VALID_FROM, VALID_UNTIL) ==
              0 &&
          mbedtls_x509write_crt_set_basic_constraints(&crt, 0, -1) == 0 &&
-         mbedtls_x509write_crt_set_key_usage(
-             &crt, MBEDTLS_X509_KU_DIGITAL_SIGNATURE) == 0 &&
+         mbedtls_x509write_crt_set_key_usage(&crt, keyUsage()) == 0 &&
          mbedtls_x509write_crt_set_ext_key_usage(&crt, &server_auth) == 0 &&
          mbedtls_x509write_crt_set_subject_alternative_name(&crt, &san_local) ==
              0;

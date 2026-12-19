@@ -202,8 +202,7 @@ const char* const REGISTERS_OPTIONS[] = {
     matrix::REGISTERS_DEFAULT, matrix::REGISTERS_HX6158,
     matrix::REGISTERS_HX6158H, matrix::REGISTERS_UNIFORM, nullptr};
 const char* const PANEL_COUNT_Y_OPTIONS[] = {"1", nullptr};
-const char* const CURVE_OPTIONS[] = {certificate::CURVE_P256,
-                                     certificate::CURVE_P384, nullptr};
+
 // Switches, the label for off first
 const char* const GIF_ORDER_OPTIONS[] = {mqtt::GIF_ORDER_SEQUENTIAL,
                                          mqtt::GIF_ORDER_RANDOM, nullptr};
@@ -278,7 +277,7 @@ Setting all[] = {
   {"network/wifi/stored_password", &wifi::stored_password, 0, 63, HIDDEN | INTERNAL, "Wi-Fi password, only kept in the internal flash"},
   {"network/web/username", &auth::username, 1, auth::USERNAME_MAX_LENGTH, NONE, "User of the web interface"},
   {"network/web/password", &auth::password, auth::PASSWORD_MIN_LENGTH, auth::PASSWORD_MAX_LENGTH, SECRET | TRANSIENT, "Password of the web interface, replaces the default password, empty restores it. Only a salted hash is stored.", &auth::password_hash, &auth::Auth::applyPassword},
-  {"network/web/certificate/curve", &certificate::curve, 1, 5, REBOOT, "Elliptic curve of the ECDSA certificate, P-384 is stronger but slows down new connections. A new certificate is generated on the next boot.", nullptr, nullptr, nullptr, CURVE_OPTIONS},
+  {"network/web/certificate/algorithm", &certificate::algorithm, 1, 16, REBOOT, "Key algorithm of the certificate. ECDSA P-256 is the fastest and as strong as RSA 3072, the larger keys slow down new connections, RSA 3072 and 4096 also take minutes to generate. A new certificate is generated on the next boot.", nullptr, nullptr, nullptr, certificate::KEY_ALGORITHM_NAMES},
   {"network/web/password_hash", &auth::password_hash, 0, 255, HIDDEN | INTERNAL, "Salted hash of the web interface password, empty uses the default password"},
 
   // Real time clock configuration

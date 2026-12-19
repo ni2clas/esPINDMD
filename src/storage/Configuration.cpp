@@ -78,6 +78,8 @@ struct MovedSetting {
   // Switches that became texts: the values of off and on, else nullptr
   const char* off = nullptr;
   const char* on = nullptr;
+  // Texts that got a prefix, e.g. "ECDSA " for "P-256", else nullptr
+  const char* prefix = nullptr;
 };
 
 // clang-format off
@@ -85,8 +87,10 @@ static constexpr MovedSetting MOVED_SETTINGS[] = {
   // The I2C bus is shared by the light sensor and the real time clock
   {"sensor/light/pins/sda", "bus/i2c/pins/sda"},
   {"sensor/light/pins/scl", "bus/i2c/pins/scl"},
-  // The curve of the certificate was a switch for P-384
-  {"network/web/certificate/p384", "network/web/certificate/curve", "P-256", "P-384"},
+  // The key algorithm of the certificate was a switch for P-384, then the
+  // curve of the ECDSA key
+  {"network/web/certificate/p384", "network/web/certificate/algorithm", "ECDSA P-256", "ECDSA P-384"},
+  {"network/web/certificate/curve", "network/web/certificate/algorithm", nullptr, nullptr, "ECDSA "},
 };
 // clang-format on
 
@@ -103,8 +107,14 @@ static JsonVariantConst findSetting(const JsonDocument& doc, const char* path,
   for (const MovedSetting& moved : MOVED_SETTINGS) {
     if (strcmp(moved.path, path) != 0) continue;
     JsonVariantConst old_value = find(doc, moved.old_path);
+    // Moved more than once, a configuration has only one of the old ones
+    if (old_value.isNull()) continue;
     if (moved.on && old_value.is<bool>()) {
       converted.set(old_value.as<bool>() ? moved.on : moved.off);
+      return converted.as<JsonVariantConst>();
+    }
+    if (moved.prefix && old_value.is<const char*>()) {
+      converted.set(std::string(moved.prefix) + old_value.as<const char*>());
       return converted.as<JsonVariantConst>();
     }
     return old_value;
