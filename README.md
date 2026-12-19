@@ -319,7 +319,7 @@ The [Waveshare ESP32-S3-RGB-Matrix](https://www.waveshare.com/esp32-s3-rgb-matri
 A light sensor can be connected to the STEMMA QT / Qwiic port to dim the matrix based on the ambient light. The sensor is optional, without it the brightness stays fixed. Supported are:
 
 - A BH1750, e.g. the [Adafruit BH1750](https://www.adafruit.com/product/4681), measuring from 1 to about 54600 lux.
-- A LTR-303 or LTR-329, e.g. the [Adafruit LTR-303](https://www.adafruit.com/product/5610) or [Adafruit LTR-329](https://www.adafruit.com/product/5591), measuring from 0.01 to 64000 lux. Its gain is adjusted automatically, so it also tells apart very dark rooms. After a sudden change between darkness and bright light, the new reading takes a few seconds while the gain is adjusted.
+- A LTR-303 or LTR-329, e.g. the [Adafruit LTR-303](https://www.adafruit.com/product/5610) or [Adafruit LTR-329](https://www.adafruit.com/product/5591), measuring from 0.01 to 64000 lux. Both are the same chip to the esPINDMD and show up as `LTR-303/329`. Its gain is adjusted automatically, so it also tells apart very dark rooms. After a sudden change between darkness and bright light, the new reading takes a few seconds while the gain is adjusted.
 
 The first sensor found is used, the serial menu (`i`) and the web interface show which one.
 

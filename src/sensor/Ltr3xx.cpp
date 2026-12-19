@@ -30,19 +30,14 @@ bool Ltr3xx::readRegister(uint8_t reg, uint8_t& value) {
 
 /**
  * Function used to check the ids, other devices use the same address,
- * e.g. the TSL2591. The LTR-303 is told apart by its interrupt register,
- * which the LTR-329 doesn't have.
+ * e.g. the TSL2591. The LTR-303 and LTR-329 can't be told apart: they share
+ * the ids, and the LTR-329 has the interrupt registers of the LTR-303 with
+ * the same defaults, only its interrupt pin is missing.
  */
 bool Ltr3xx::identify() {
   uint8_t ids[2];
   if (!_bus.readRegisters(ADDRESS, REG_PART_ID, ids, sizeof(ids))) return false;
-  if (ids[0] != PART_ID || ids[1] != MANUFAC_ID) return false;
-  uint8_t interrupt;
-  if (readRegister(REG_INTERRUPT, interrupt) &&
-      interrupt == INTERRUPT_DEFAULT) {
-    _name = "LTR-303";
-  }
-  return true;
+  return ids[0] == PART_ID && ids[1] == MANUFAC_ID;
 }
 
 /**
@@ -118,7 +113,7 @@ Reading Ltr3xx::read(float& lux) {
   return Reading::OK;
 }
 
-const char* Ltr3xx::name() const { return _name; }
+const char* Ltr3xx::name() const { return "LTR-303/329"; }
 
 uint8_t Ltr3xx::address() const { return ADDRESS; }
 

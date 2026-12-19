@@ -31,12 +31,9 @@ constexpr uint8_t REG_MANUFAC_ID = 0x87;
 // infrared), read together in this order
 constexpr uint8_t REG_ALS_DATA_CH1_0 = 0x88;
 constexpr uint8_t REG_ALS_STATUS = 0x8C;
-// Only the LTR-303 has the interrupt pin and this register
-constexpr uint8_t REG_INTERRUPT = 0x8F;
 // Both share the part id and the manufacturer id
 constexpr uint8_t PART_ID = 0xA0;
 constexpr uint8_t MANUFAC_ID = 0x05;
-constexpr uint8_t INTERRUPT_DEFAULT = 0x08;
 constexpr uint8_t CONTR_ACTIVE = 0x01;
 constexpr uint8_t CONTR_GAIN_SHIFT = 2;
 // Integration time 100 ms (000), a new measurement every 200 ms (010)
@@ -76,7 +73,6 @@ constexpr uint16_t LOW_COUNT = 1000;
  */
 class Ltr3xx : public LightSensor {
  private:
-  const char* _name = "LTR-329";
   size_t _gain = ltr3xx::START_GAIN;
 
   bool writeRegister(uint8_t reg, uint8_t value);
