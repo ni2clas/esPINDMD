@@ -160,6 +160,16 @@ bool pinsFree(const char* prefix, std::string& error);
 // Returns true if a pin changed.
 bool resetPinsToDefaults();
 
+// Records the current values of all settings as their defaults. Called once
+// on boot before the configuration is loaded, as the defaults of texts are
+// only set during static initialization, in no defined order.
+void captureDefaults();
+
+// Sets every setting back to the default recorded by captureDefaults(),
+// e.g. for a factory reset. The configuration has to be saved afterwards.
+// Returns false if no defaults were recorded.
+bool resetToDefaults();
+
 // Pins changed together, e.g. in one request of the web interface. While
 // set, the check for pins used twice compares against the pins as they are
 // after these changes instead of the current ones, so two pins can be

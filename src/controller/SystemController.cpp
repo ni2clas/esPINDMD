@@ -30,7 +30,9 @@ static void stopUnusedI2c(const sensor::light::LightSensor* light,
  */
 void SystemController::begin() {
   // The configuration is loaded from the internal flash first, as it
-  // contains the pins of the SD card and the matrix
+  // contains the pins of the SD card and the matrix. The values before
+  // are the defaults, e.g. for a factory reset.
+  storage::settings::captureDefaults();
   storage::configuration::Configuration::load();
   // After waking up early from a deep sleep, the device sleeps again before
   // anything is shown on the matrix. It needs the time of the RTC, as the
@@ -472,6 +474,48 @@ std::vector<controller::Action> SystemController::createActions() {
          }
          requestRestart();
          return ActionResult{true, "Reset the pins to the defaults, rebooting"};
+       }});
+  actions.push_back({"system/reboot", "Reboot the device", true, nullptr,
+                     [this](const std::string&) {
+                       requestRestart();
+                       return ActionResult{true, "Rebooting"};
+                     }});
+  actions.push_back(
+      {"system/factory_reset",
+       "Set all settings back to their defaults, including the Wi-Fi "
+       "credentials and the login and certificate of the web interface, "
+       "keep the files on the SD card (GIFs, certificates, config.json "
+       "rewritten with the defaults) and reboot",
+       true, nullptr, [this](const std::string&) {
+         // Wipes the Wi-Fi password and the credentials of the Wi-Fi stack
+         _wifi->reset();
+         if (!storage::settings::resetToDefaults()) {
+           return ActionResult{false, "The defaults are not known"};
+         }
+         // Written to the internal flash and the config.json on the SD
+         // card, so the old values are not imported again on boot
+         bool saved = storage::configuration::Configuration::save();
+         bool certificate_removed = network::certificate::Certificate::remove();
+         requestRestart();
+         if (!saved) {
+           return ActionResult{
+               false,
+               "Reset the settings, but saving failed, the stored ones "
+               "are loaded again on the next boot. Rebooting"};
+         }
+         std::string message = "Reset all settings to the defaults";
+         if (!storage::sd::Sd::available()) {
+           message += "\nThe SD card is not available, a ";
+           message += storage::configuration::CONFIG_FILE_PATH;
+           message += " on it is imported again once it is";
+         }
+         if (!certificate_removed) {
+           message += "\nFailed to remove the certificate of the web interface";
+         }
+         message += std::string("\nThe login is ") +
+                    network::auth::DEFAULT_USERNAME + " / " +
+                    network::auth::DEFAULT_PASSWORD + ", rebooting";
+         return ActionResult{true, message};
        }});
   addClockActions(actions);
   return actions;

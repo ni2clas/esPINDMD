@@ -339,6 +339,37 @@ bool resetPinsToDefaults() {
   return changed;
 }
 
+// The values of all settings before the configuration was loaded, in the
+// order of all[]
+using StoredValue = std::variant<bool, uint8_t, int8_t, uint16_t, std::string>;
+static std::vector<StoredValue> defaults;
+
+void captureDefaults() {
+  if (!defaults.empty()) return;
+  defaults.reserve(count);
+  for (size_t i = 0; i < count; i++) {
+    std::visit(
+        [](auto* target) {
+          using T = std::remove_pointer_t<decltype(target)>;
+          defaults.emplace_back(std::in_place_type<T>, *target);
+        },
+        all[i].value);
+  }
+}
+
+bool resetToDefaults() {
+  if (defaults.size() != count) return false;
+  for (size_t i = 0; i < count; i++) {
+    std::visit(
+        [i](auto* target) {
+          using T = std::remove_pointer_t<decltype(target)>;
+          *target = std::get<T>(defaults[i]);
+        },
+        all[i].value);
+  }
+  return true;
+}
+
 const char* Setting::name() const {
   const char* last = strrchr(path, '/');
   return last ? last + 1 : path;
