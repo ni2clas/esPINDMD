@@ -190,6 +190,11 @@ void Matrix::show() {
   panel->show();
 }
 
+uint32_t Matrix::showMs() {
+  Lock lock;
+  return panel->showMs();
+}
+
 controller::RecursiveMutex &Matrix::mutex() {
   static controller::RecursiveMutex matrix_mutex;
   return matrix_mutex;

@@ -16,6 +16,8 @@
 
 #include "SystemController.hpp"
 
+#include <algorithm>
+
 #include "controller/MemoryTrace.hpp"
 #include "controller/Problems.hpp"
 #include "update/Version.hpp"
@@ -1052,6 +1054,8 @@ bool SystemController::displayGif(const String& filename) {
   display::matrix::Matrix::clearScreen();
   // A restarted matrix lost the previous frames, the GIF stops then
   uint32_t generation = display::matrix::Matrix::generation;
+  // No frame can be shown quicker than the panel shows a picture
+  uint32_t min_frame_ms = display::matrix::Matrix::showMs();
   // Stops as soon as the matrix gets turned off or an update is requested
   while (keepRendering()) {
     uint32_t started = millis();
@@ -1071,11 +1075,13 @@ bool SystemController::displayGif(const String& filename) {
     if (result < 0) break;
     _rendered_frames++;
     // Shows the frame for the rest of its duration, a frame that took
-    // longer to decode and draw is shown late, which is visible stutter
+    // longer to decode and draw is shown late, which is visible stutter.
+    // Frames shorter than the panel needs to show a picture are due once it
+    // could have, they are played as fast as possible.
     uint32_t elapsed = millis() - started;
-    if (frame_ms > 0 &&
-        elapsed > static_cast<uint32_t>(frame_ms) + LATE_FRAME_TOLERANCE_MS) {
-      uint32_t late = elapsed - frame_ms;
+    uint32_t due = std::max(static_cast<uint32_t>(frame_ms), min_frame_ms);
+    if (frame_ms > 0 && elapsed > due + LATE_FRAME_TOLERANCE_MS) {
+      uint32_t late = elapsed - due;
       _late_frames++;
       if (late > _max_late_ms) _max_late_ms = late;
     }

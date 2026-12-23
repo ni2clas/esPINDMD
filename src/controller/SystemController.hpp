@@ -66,7 +66,7 @@ constexpr uint32_t RENDERER_STACK_SIZE = 8192;
 // TLS handshakes of MQTT and the update check run on this stack
 constexpr uint32_t SYSTEM_STACK_SIZE = 12288;
 constexpr uint32_t SYSTEM_LOOP_DELAY_MS = 2;
-// GIF frames drawn later than this are counted as late
+// GIF frames shown later than this after they were due are counted as late
 constexpr uint32_t LATE_FRAME_TOLERANCE_MS = 5;
 // Delay before restarting, so pending responses and messages get out
 constexpr uint32_t RESTART_DELAY_MS = 1000;

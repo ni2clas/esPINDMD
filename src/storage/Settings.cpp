@@ -193,6 +193,7 @@ void clearPendingPins() { pending_pins.clear(); }
 const char* const DRIVER_OPTIONS[] = {matrix::DRIVER_HUB75,
                                       matrix::DRIVER_SM16380, nullptr};
 const char* const SCAN_OPTIONS[] = {"32", "64", nullptr};
+const char* const SD_SPEED_OPTIONS[] = {"4", "8", "10", "16", "20", nullptr};
 const char* const LANES_OPTIONS[] = {matrix::LANES_SPLIT, matrix::LANES_FIRST,
                                      matrix::LANES_SECOND, nullptr};
 const char* const ROW_B_OPTIONS[] = {matrix::ROW_B_LOW, matrix::ROW_B_PULSE,
@@ -294,6 +295,7 @@ Setting all[] = {
   {"storage/sd/pins/miso", &sd::pins_miso, 0, PIN_MAX, REBOOT, "SD card MISO pin", nullptr, nullptr, nullptr, nullptr, &validPin},
   {"storage/sd/pins/clk", &sd::pins_clk, 0, PIN_MAX, REBOOT, "SD card CLK pin", nullptr, nullptr, nullptr, nullptr, &validPin},
   {"storage/sd/pins/cs", &sd::pins_cs, 0, PIN_MAX, REBOOT, "SD card CS pin", nullptr, nullptr, nullptr, nullptr, &validPin},
+  {"storage/sd/speed", &sd::speed_mhz, 4, 20, REBOOT, "SPI clock of the SD card in MHz. Faster reads the GIFs quicker, so short frames are shown on time. Lower it if the card isn't found or GIFs show errors, 4 works with every card and wiring.", nullptr, nullptr, nullptr, SD_SPEED_OPTIONS},
 
   // Update configuration
   {"update/url", &ota::manifest_url, 0, 255, NONE, "URL of the release manifest"},

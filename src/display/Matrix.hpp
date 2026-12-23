@@ -211,6 +211,8 @@ class Matrix {
   // Shows what was drawn using drawGif, the other functions show their
   // screen themselves
   static void show();
+  // How long show() may take to make a picture visible, see Panel::showMs()
+  static uint32_t showMs();
 
   // Disallow creating an instance of this object
   Matrix() = delete;

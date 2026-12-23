@@ -33,14 +33,33 @@ static bool isGifFile(const char* filename) {
 }
 
 /**
- * Function used to mount the SD card using the given SPI pins
+ * Function used to mount the SD card using the given SPI pins and clock
  */
-static bool mount(uint8_t clk, uint8_t miso, uint8_t mosi, uint8_t cs) {
+static bool mountAt(uint8_t clk, uint8_t miso, uint8_t mosi, uint8_t cs,
+                    uint8_t mhz) {
   // The bus needs to be restarted to change the pins, SdFat keeps them as
   // the bus is already started
   SPI.end();
   SPI.begin(clk, miso, mosi, cs);
-  return sd.begin(SdSpiConfig(cs, DEDICATED_SPI, SPI_CLOCK));
+  return sd.begin(SdSpiConfig(cs, DEDICATED_SPI, SD_SCK_MHZ(mhz)));
+}
+
+/**
+ * Function used to mount the SD card using the given SPI pins at the
+ * configured clock. Cards or wiring that can't keep up with it are retried
+ * at the default clock, as a too fast clock would otherwise disable the
+ * card until the setting is changed.
+ */
+static bool mount(uint8_t clk, uint8_t miso, uint8_t mosi, uint8_t cs) {
+  if (mountAt(clk, miso, mosi, cs, speed_mhz)) return true;
+  if (speed_mhz == DEFAULT_SPEED_MHZ) return false;
+  if (!mountAt(clk, miso, mosi, cs, DEFAULT_SPEED_MHZ)) return false;
+  controller::problems::report(
+      PROBLEM,
+      "The card didn't work at %u MHz, using %u MHz. Lower "
+      "storage/sd/speed to keep this message from showing.",
+      speed_mhz, DEFAULT_SPEED_MHZ);
+  return true;
 }
 
 /**
@@ -52,8 +71,8 @@ static bool mount(uint8_t clk, uint8_t miso, uint8_t mosi, uint8_t cs) {
  */
 bool Sd::begin() {
   Serial.println("SD: Initializing the sd component...");
-  Serial.printf("SD: SPI pins MISO %u, MOSI %u, CLK %u, CS %u\r\n", pins_miso,
-                pins_mosi, pins_clk, pins_cs);
+  Serial.printf("SD: SPI pins MISO %u, MOSI %u, CLK %u, CS %u, %u MHz\r\n",
+                pins_miso, pins_mosi, pins_clk, pins_cs, speed_mhz);
 
   mounted = mount(pins_clk, pins_miso, pins_mosi, pins_cs);
   bool defaults = pins_clk == DEFAULT_PIN_CLK &&

@@ -51,6 +51,11 @@ inline uint8_t pins_miso = DEFAULT_PIN_MISO;
 inline uint8_t pins_mosi = DEFAULT_PIN_MOSI;
 inline uint8_t pins_clk = DEFAULT_PIN_CLK;
 inline uint8_t pins_cs = DEFAULT_PIN_CS;
+// SPI clock of the card in MHz, one of SD_SPEED_OPTIONS. The ESP32-S3 divides
+// its 80 MHz APB clock, so these are the speeds it can run exactly, up to
+// the 25 MHz of the SPI mode of SD cards.
+constexpr uint8_t DEFAULT_SPEED_MHZ = 4;
+inline uint8_t speed_mhz = DEFAULT_SPEED_MHZ;
 
 // Titles of the problems shown in the web interface
 constexpr const char* PROBLEM = "SD card";
@@ -77,8 +82,6 @@ constexpr size_t INDEX_RECORD_LENGTH = 256;
 constexpr char INDEX_MAGIC[8] = {'E', 'S', 'P', 'I', 'D', 'X', '0', '2'};
 // Number of recently played GIFs that are not picked again randomly
 constexpr size_t RECENT_COUNT = 16;
-// SPI clock speed, this is optimized for stability
-constexpr uint32_t SPI_CLOCK = SD_SCK_MHZ(4);
 
 /**
  * Signature of the GIF directory, built from the directory entries of all

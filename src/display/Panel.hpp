@@ -67,6 +67,10 @@ class Panel {
   // 0 turns the LEDs off, the picture is kept
   virtual void setBrightness(uint8_t brightness) = 0;
   virtual void show() {}
+  // How long show() may take to make a picture visible, e.g. waiting for
+  // the refresh of the panel. GIF frames shorter than this can't be shown
+  // on time.
+  virtual uint32_t showMs() const { return 0; }
   // Stops driving the panel, e.g. before a deep sleep
   virtual void stop() {}
 
