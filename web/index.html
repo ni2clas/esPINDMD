@@ -53,10 +53,16 @@ main { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .banner ul { flex: 1; margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .banner li::marker { color: var(--bad); }
 .banner .age { color: var(--muted); font-size: 13px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; grid-auto-flow: row dense; }
-/* Left column, as high as the two cards next to it. Only with two columns
-   or more (2 x 300px + gap + padding of main), a single column stacks. */
-@media (min-width: 648px) { .card.tall { grid-column: 1; grid-row: span 2; } }
+/* Wider for the four columns of the status, so the values fit next to
+   their labels */
+main:has(> #tab-status:not(.hidden)) { max-width: 1340px; }
+/* Up to four columns, at least 240px wide: a column is never narrower than
+   a quarter of the width, so a fifth one never fits */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 3 * 16px) / 4), 1fr)); gap: 16px; grid-auto-flow: row dense; }
+/* Left column, as high as the two rows of cards next to it. Only with two
+   columns or more (2 x 240px + gap + padding of main), a single column
+   stacks. */
+@media (min-width: 528px) { .card.tall { grid-column: 1; grid-row: 1 / span 2; } }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
 .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
@@ -128,6 +134,8 @@ summary { padding: 12px 16px; cursor: pointer; font-weight: 600; text-transform:
 .login .error { color: var(--bad); font-size: 13px; min-height: 1.2em; }
 .login .hint { margin: 0; color: var(--muted); font-size: 13px; }
 .fingerprint { font-family: ui-monospace, monospace; font-size: 11px; }
+/* Below its label, as the column is narrow next to the label */
+dl .wide { grid-column: 1 / -1; }
 .hint a { color: inherit; }
 header .link { color: var(--muted); font-size: 13px; }
 @media (max-width: 600px) {
@@ -159,6 +167,8 @@ header .link { color: var(--muted); font-size: 13px; }
   </div>
 
   <section id="tab-status" class="grid">
+    <!-- First on phones, the left column otherwise -->
+    <div class="card tall"><h2>Device</h2><dl id="s-device"></dl></div>
     <div class="card">
       <h2>Display</h2>
       <div class="row"><label for="power">Power</label>
@@ -173,11 +183,7 @@ header .link { color: var(--muted); font-size: 13px; }
         <select id="gif-random"><option value="random">Random</option><option value="sequential">Sequential</option></select></div>
       <div class="row"><label>Sleep schedule</label><span id="sleep-info"></span></div>
     </div>
-    <div class="card"><h2>Time</h2><dl id="s-time"></dl></div>
     <div class="card"><h2>Network</h2><dl id="s-network"></dl></div>
-    <div class="card tall"><h2>Device</h2><dl id="s-device"></dl></div>
-    <div class="card"><h2>Sensors</h2><dl id="s-sensors"></dl></div>
-    <div class="card"><h2>Storage</h2><dl id="s-storage"></dl></div>
     <div class="card">
       <h2>Firmware</h2><dl id="s-update"></dl>
       <progress id="update-progress" class="hidden" max="100"></progress>
@@ -186,6 +192,9 @@ header .link { color: var(--muted); font-size: 13px; }
         <button id="update-install" class="hidden">Install</button>
       </div>
     </div>
+    <div class="card"><h2>Sensors</h2><dl id="s-sensors"></dl></div>
+    <div class="card"><h2>Time</h2><dl id="s-time"></dl></div>
+    <div class="card"><h2>Storage</h2><dl id="s-storage"></dl></div>
   </section>
 
   <section id="tab-settings" class="hidden">
@@ -426,9 +435,9 @@ function render(s) {
     ["User", s.web.username],
   ]);
   // Compare it with the one shown by the browser and the serial console
-  const fingerprint = el("dd", { className: "fingerprint", textContent: s.web.certificate_fingerprint });
+  const fingerprint = el("dd", { className: "fingerprint wide", textContent: s.web.certificate_fingerprint });
   $("s-device").append(el("dt", { textContent: "Certificate" }), el("dd", { textContent: s.web.certificate_algorithm }),
-    el("dt", { textContent: "Fingerprint (SHA-256)" }), fingerprint);
+    el("dt", { className: "wide", textContent: "Fingerprint (SHA-256)" }), fingerprint);
 }
 
 // Problems stay until the device resolves them, e.g. after fixing a setting
