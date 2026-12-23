@@ -1,13 +1,11 @@
 // LCD_CAM + GDMA streaming for SM16380_DMA.h.
 //
-// Modified for esPINDMD, see README.md.
-//
 // LCD_CAM in i80 mode streams 16-bit words from GDMA, one every 100 ns
 // (160 MHz / busDiv). The panel CLK is bus bit 13, not the LCD's own WR clock,
 // so the stream sets the shape of every panel clock (sm16380_encoder.h).
 //
-// The scan pass (32 or 64 rows x 232 clocks) is a circular descriptor chain in
-// internal RAM that loops in hardware, one descriptor per row. A new frame is a program in PSRAM:
+// The scan pass (32 rows x 232 clocks) is a circular descriptor chain in
+// internal RAM that loops in hardware. A new frame is a program in PSRAM:
 // (config,) upload, VSYNC; its last descriptor points at a fresh scan chain.
 // It is spliced in by pointing the running chain's last descriptor at it, so
 // it always starts at the end of a pass, and the old chain is never entered
@@ -79,65 +77,18 @@ static void freeChain(void *&buf, void *&desc) {
   buf = desc = nullptr;
 }
 
-// Everything begin() allocated, after a failure in it or in end().
+// Everything begin() allocated, after a failure in it.
 void SM16380Panel::freeAll() {
-  Chain *all[] = {&prog_[0], &prog_[1], &cfg_};
+  Chain *all[] = {&scan_[0], &scan_[1], &prog_[0], &prog_[1], &cfg_};
   for (Chain *c : all) {
     void *b = c->s.buf;
     freeChain(b, c->desc);
     *c = Chain{};
   }
-  for (ScanChain &c : scan_) {
-    void *b = c.pool;
-    freeChain(b, c.desc);
-    c = ScanChain{};
-  }
-  heap_caps_free(scratch_.buf);
-  scratch_ = {};
   heap_caps_free(fb_);
   heap_caps_free(pause_);
   fb_ = pause_ = nullptr;
   enc_.fb = nullptr;
-}
-
-// Descriptors for every row of a pass and room for `blocks` distinct rows,
-// all in internal RAM (the scan keeps running while PSRAM is blocked).
-bool SM16380Panel::allocScan(ScanChain &c, int blocks) {
-  c.poolBlocks = blocks;
-  c.pool = (uint16_t *)heap_caps_aligned_alloc(4, (size_t)blocks * ROW_CLKS * 2 * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  c.desc = heap_caps_aligned_alloc(8, enc_.rows * sizeof(dma_descriptor_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-  c.nBlocks = c.nDesc = 0;
-  return c.pool && c.desc;
-}
-
-// Cut the pass encoded into scratch_ into rows, keep each distinct row once
-// and chain one descriptor per row into a loop. The words sent are the same
-// as the pass in one piece. False if the rows don't fit the blocks.
-bool SM16380Panel::buildScan(ScanChain &c) {
-  const size_t words = ROW_CLKS * 2, bytes = words * 2;
-  if (scratch_.n != words * enc_.rows) return false;
-  dma_descriptor_t *d = (dma_descriptor_t *)c.desc;
-  c.nBlocks = 0;
-  for (int r = 0; r < enc_.rows; r++) {
-    const uint16_t *row = scratch_.buf + r * words;
-    int b = 0;
-    while (b < c.nBlocks && memcmp(c.pool + b * words, row, bytes)) b++;
-    if (b == c.nBlocks) {
-      if (b == c.poolBlocks) return false;
-      memcpy(c.pool + b * words, row, bytes);
-      c.nBlocks++;
-    }
-    d[r].dw0.size = bytes;
-    d[r].dw0.length = bytes;
-    d[r].dw0.err_eof = 0;
-    d[r].dw0.suc_eof = 0;
-    d[r].dw0.owner = DMA_DESCRIPTOR_BUFFER_OWNER_DMA;
-    d[r].buffer = (uint8_t *)(c.pool + b * words);
-    d[r].next = &d[r + 1];
-  }
-  c.nDesc = enc_.rows;
-  d[c.nDesc - 1].next = nullptr;
-  return true;
 }
 
 // The config program: 32 register writes, each followed by a 2 ms pause
@@ -201,10 +152,6 @@ void *SM16380Panel::firstDesc(Chain &c) { return &DESC(c)[0]; }
 
 void SM16380Panel::link(Chain &from, void *to) { DESC(from)[from.nDesc - 1].next = (dma_descriptor_t *)to; }
 
-void SM16380Panel::link(ScanChain &from, void *to) {
-  ((dma_descriptor_t *)from.desc)[from.nDesc - 1].next = (dma_descriptor_t *)to;
-}
-
 bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
   if (lock_) {
     log_e("SM16380: begin() called twice");
@@ -223,44 +170,29 @@ bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
     log_e("SM16380: 1/64 scan needs a shift-register row driver");
     return false;
   }
-  if (layout.advanceAt < MIN_ADVANCE_AT || layout.advanceAt > MAX_ADVANCE_AT) {
-    log_e("SM16380: row change at clock %d: %d to %d only", layout.advanceAt, MIN_ADVANCE_AT, MAX_ADVANCE_AT);
-    return false;
-  }
   enc_.rows = layout.scan;
   enc_.rowSelect = layout.rowSelect;
-  enc_.laneLayout = layout.lanes;
-  enc_.swapHalves = layout.swapHalves;
-  enc_.advanceAt = layout.advanceAt;
   enc_.rowB = layout.rowB;
   enc_.invertA = layout.invertA;
   enc_.allRows = layout.allRows;
-  enc_.rowRegCmd = layout.rowRegCmd < 0 ? 0 : layout.rowRegCmd > sm16380::ROW_REG_MAX_CMD ? sm16380::ROW_REG_MAX_CMD : layout.rowRegCmd;
-  enc_.rowRegOverlap = layout.rowRegOverlap;
+  enc_.invertC = layout.invertC;
+  enc_.rowRegCmd = layout.rowRegCmd;
   enc_.rowReg = layout.rowReg;
-  enc_.registers = layout.registers;
   enc_.firstShiftIsFar = layout.firstShiftIsFar;
   enc_.setLayout(layout.panelsX, layout.panelsY, layout.first, layout.snake);
-  enc_.reset();
   const int chips = enc_.chainChips;
 
   fb_ = (uint16_t *)heap_caps_calloc(enc_.width * enc_.height, 2, MALLOC_CAP_SPIRAM);
   pause_ = (uint16_t *)heap_caps_aligned_alloc(64, PAUSE_WORDS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   // Config: 32 registers, each ~34 clocks plus six words through the whole
   // chain (padded to 64 bytes); the pauses are shared (buildConfig).
-  size_t regWords = (size_t)(40 + 6 * (chips * 16 + 8)) * enc_.cfgK() + 32;
-  // plus the SM5368 register write in front of register 0
-  size_t rowRegWords = (size_t)enc_.rowRegClks() * enc_.cfgK();
-  size_t cfgWords = 32 * regWords + rowRegWords;
-  int cfgDesc = 32 * ((int)(regWords * 2 / DESC_BYTES) + 2 + pauseDescs()) + (int)(rowRegWords * 2 / DESC_BYTES) + 2;
+  size_t regWords = (size_t)(40 + 6 * (chips * 16 + 8) + enc_.rowRegClks()) * enc_.cfgK() + 32;
+  size_t cfgWords = 32 * regWords;
+  int cfgDesc = 32 * ((int)(regWords * 2 / DESC_BYTES) + 2 + pauseDescs());
   // Upload: every chip's 16 bits for all rows x 16 slots, plus up to a pass of padding.
-  size_t upWords = (enc_.uploadClks() + enc_.scanClks() + 64) * enc_.upK;
-  // Scan: every row distinct with a binary row address, a few with a shift register
-  int scanBlocks = enc_.rowSelect == RowSelect::Binary ? enc_.rows : 8;
-  scratch_.cap = 2 * enc_.scanClks();
-  scratch_.n = 0;
-  scratch_.buf = (uint16_t *)heap_caps_malloc(scratch_.cap * 2, MALLOC_CAP_SPIRAM);
-  bool ok = fb_ && pause_ && scratch_.buf && allocScan(scan_[0], scanBlocks) && allocScan(scan_[1], scanBlocks) &&
+  size_t upWords = (size_t)(enc_.rows * 16 * chips * 16 + enc_.scanClks() + 64) * enc_.upK;
+  size_t scanWords = 2 * enc_.scanClks();
+  bool ok = fb_ && pause_ && alloc(scan_[0], scanWords, false) && alloc(scan_[1], scanWords, false) &&
             alloc(cfg_, cfgWords, true, cfgDesc) && alloc(prog_[0], upWords, true) && alloc(prog_[1], upWords, true);
   if (!ok) {
     log_e("SM16380: out of memory (needs ~%u KB PSRAM)", (unsigned)((cfgWords + 2 * upWords) * 2 / 1024));
@@ -286,9 +218,8 @@ bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
 
   const int8_t bus[BUS_LINES] = {pins.r1, pins.g1, pins.b1, pins.r2, pins.g2, pins.b2, pins.a,
                                  pins.b, pins.c, pins.d, pins.e, pins.lat, pins.oe, pins.clk};
-  memcpy(pins_, bus, sizeof(pins_));
   for (int i = 0; i < BUS_LINES; i++) {
-    if (bus[i] < 0) continue;  // not connected, e.g. E on a panel that grounds it
+    if (bus[i] < 0) continue;
     pinMode(bus[i], OUTPUT);
     digitalWrite(bus[i], LOW);
   }
@@ -337,42 +268,9 @@ bool SM16380Panel::begin(const SM16380Pins &pins, const SM16380Layout &layout) {
   LCD_CAM.lcd_user.lcd_update = 1;
   LCD_CAM.lcd_misc.lcd_afifo_reset = 1;
   lock_ = xSemaphoreCreateMutex();  // last: show() and flashHold() do nothing until here
-  log_i("SM16380: %dx%d (%d panels), 1/%d scan, GDMA channel %d, %.2f M words/s", enc_.width, enc_.height,
-        enc_.nPanels, enc_.rows, dmaCh_, 160.0 / enc_.busDiv);
+  log_i("SM16380: %dx%d (%d panels), GDMA channel %d, %.2f M words/s", enc_.width, enc_.height, enc_.nPanels, dmaCh_,
+        160.0 / enc_.busDiv);
   return true;
-}
-
-void SM16380Panel::end() {
-  if (!lock_) return;
-  // Wait for a show() or flash write in progress, then take the driver down
-  xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
-  gdma_stop(CHAN);
-  LCD_CAM.lcd_user.lcd_start = 0;
-  LCD_CAM.lcd_user.lcd_update = 1;
-  LCD_CAM.lcd_user.lcd_reset = 1;
-  gdma_reset(CHAN);
-  LCD_CAM.lcd_misc.lcd_afifo_reset = 1;
-  gdma_disconnect(CHAN);
-  gdma_del_channel(CHAN);
-  dmaChan_ = nullptr;
-  periph_module_disable(PERIPH_LCD_CAM_MODULE);
-  for (int i = 0; i < BUS_LINES; i++) {
-    if (pins_[i] < 0) continue;
-    esp_rom_gpio_connect_out_signal(pins_[i], SIG_GPIO_OUT_IDX, false, false);
-    digitalWrite(pins_[i], LOW);
-  }
-  freeAll();
-  running_ = needResync_ = false;
-  pendingTarget_ = 0;
-  progIdx_ = activeScan_ = pendingScan_ = 0;
-  for (int i = 0; i < 2; i++) progReusable_[i] = scanCached_[i] = false;
-  configDue_ = true;
-  stats_ = {};
-  enc_.reset();
-  SemaphoreHandle_t lock = (SemaphoreHandle_t)lock_;
-  lock_ = nullptr;
-  xSemaphoreGive(lock);
-  vSemaphoreDelete(lock);
 }
 
 void SM16380Panel::fill(uint16_t rgb444) {
@@ -498,26 +396,22 @@ bool SM16380Panel::showLocked(bool config) {
   // state; one pass brings it back to the same state.
   uint32_t t2 = micros();
   int next = activeScan_ ^ 1;
-  ScanChain &s = scan_[next];
+  Chain &s = scan_[next];
   if (scanCached_[next] && !memcmp(&enc_.sc, &scanStartSc_[next], sizeof(ScanState)) &&
       enc_.lines == scanStartLines_[next]) {
     enc_.sc = scanEndSc_[next];
     enc_.lines = enc_.prev = scanEndLines_[next];
   } else {
-    scanCached_[next] = false;
     scanStartSc_[next] = enc_.sc;
     scanStartLines_[next] = enc_.lines;
-    enc_.out = &scratch_;
-    scratch_.n = 0;
+    enc_.out = &s.s;
+    s.s.n = 0;
     enc_.scanPass();
     scanEndSc_[next] = enc_.sc;
     scanEndLines_[next] = enc_.lines;
-    if (!enc_.overflow && !buildScan(s)) {
-      log_e("SM16380: a scan pass has more distinct rows than its %d blocks", s.poolBlocks);
-      enc_.overflow = true;
-    }
     scanCached_[next] = !enc_.overflow;
   }
+  finish(s);
   if (enc_.overflow) {
     enc_.sc = keepSc;  // nothing goes out, so the encoder state stays with the hardware
     enc_.lines = keepLines;
@@ -527,10 +421,9 @@ bool SM16380Panel::showLocked(bool config) {
     log_w("SM16380: stream overflow, frame skipped");
     return false;
   }
-  dma_descriptor_t *scanStart = (dma_descriptor_t *)s.desc;
-  link(s, scanStart);
-  scanStart->dw0.suc_eof = 1;  // marks arrival on this chain (eof_des_addr)
-  link(prog, scanStart);
+  link(s, firstDesc(s));
+  DESC(s)[0].dw0.suc_eof = 1;  // marks arrival on this chain (eof_des_addr)
+  link(prog, firstDesc(s));
   void *start = firstDesc(prog);
   if (config) {
     link(cfg_, start);
@@ -554,7 +447,7 @@ bool SM16380Panel::showLocked(bool config) {
     link(scan_[activeScan_], start);
     __sync_synchronize();
   }
-  pendingTarget_ = (uint32_t)scanStart;
+  pendingTarget_ = (uint32_t)firstDesc(s);
   pendingScan_ = next;
   progIdx_ ^= 1;
   stats_.uploads++;
