@@ -167,7 +167,21 @@ Entries are selected by their number. Changes to the colour of the clock and the
 
 The time zone (`application/clock/ntp/timezone`) is set as a POSIX time zone string, e.g. `CET-1CEST,M3.5.0,M10.5.0/3` for central Europe. The strings for all regions can be found in the [POSIX time zone database](https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv).
 
-By default the time is synced with the NTP server (`application/clock/ntp/server`) every `application/clock/ntp/interval` minutes. For setups without internet access, NTP can be turned off using `application/clock/ntp/enable`. The time can also be set manually using the `application/clock/set` action of the menu:
+By default the time is synced with the NTP server (`application/clock/ntp/server`) every `application/clock/ntp/interval` minutes.
+
+### NTP server from DHCP
+
+If the DHCP server of the network offers a NTP server (DHCP option 42, "NTP Servers"), e.g. a router that runs its own time server, the esPINDMD prefers it over the configured server. This keeps the time sync within the network, e.g. for networks without internet access or where devices should use the local time server. Option 4 ("Time Server") is not supported, it refers to the obsolete Time protocol (RFC 868) instead of NTP.
+
+The configured server stays the fallback: if the offered server doesn't answer, the time is synced with the configured server after about 15 seconds, and it stays in use until it stops answering as well or the esPINDMD reboots. Without an offer, only the configured server is used, as before. The offered server is taken from the DHCP lease, a server offered later on is picked up when the lease is renewed. Option 42 only carries IP addresses, so the offered server is shown by its address. Only the first server of the option is used, a second one is ignored: the Arduino libraries the firmware is built with keep a single NTP server from DHCP (`CONFIG_LWIP_DHCP_MAX_NTP_SERVERS`). List the most reliable server first on the DHCP server.
+
+The status page of the web interface lists the NTP servers under Time in the order they are tried, the offered server first and the configured one as the fallback, each with whether it answered. It also shows the server of the last sync, which is highlighted if the fallback had to be used. The info screen of the menu (`i`) shows the same. To ignore offered servers and always use the configured one, e.g. if the DHCP server offers a server that isn't reachable, turn off `application/clock/ntp/dhcp`. Changing it takes effect after a reboot.
+
+DHCP isn't authenticated, so anyone controlling the network can offer a NTP server, just like plain NTP itself can be answered by anyone in the network. Turn off `application/clock/ntp/dhcp` to only trust the configured server.
+
+### Setting the time manually
+
+For setups without internet access, NTP can be turned off using `application/clock/ntp/enable`. The time can also be set manually using the `application/clock/set` action of the menu:
 
 ```
 esPINDMD:/application/clock> 3

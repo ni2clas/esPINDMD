@@ -391,6 +391,14 @@ function render(s) {
   fill("s-time", [
     ["Local time", s.time.synced ? s.time.local : "Not synced", s.time.synced ? "ok" : "warn"],
     ["Source", s.time.source],
+    // The NTP servers in the order they are tried, the later ones are fallbacks
+    ...(s.time.ntp ? s.time.ntp.servers : []).map((n, i) => [i ? "Fallback" : "NTP server",
+      // A server that never answered was asked once another one synced
+      n.address + (n.dhcp ? " (DHCP)" : "") + (n.answering ? ""
+        : n.silent ? (s.time.ntp.synced_with ? " · no answer" : " · no answer yet") : " · not answering"),
+      n.answering ? "ok" : n.silent && !s.time.ntp.synced_with ? "" : "warn"]),
+    s.time.ntp && s.time.ntp.synced_with && ["Synced with", s.time.ntp.synced_with,
+      s.time.ntp.dhcp && !s.time.ntp.synced_with_dhcp ? "warn" : ""],
   ]);
   fill("s-network", [
     ["Wi-Fi", s.wifi.connected ? s.wifi.ssid : "Disconnected", s.wifi.connected ? "ok" : "bad"],

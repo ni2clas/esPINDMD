@@ -96,6 +96,8 @@ void SystemController::begin() {
     display::matrix::Matrix::clearScreen();
   };
   _wifi = std::make_unique<network::wifi::Wifi>(std::move(callbacks));
+  // The NTP server offered by DHCP is taken from the lease
+  application::clock::Clock::acceptDhcpServers();
   _wifi->begin();
   controller::memory::trace("Wi-Fi");
   Serial.println("SystemController: Initialized the hardware components!");
@@ -768,6 +770,19 @@ void SystemController::printDeviceInfo() {
   } else {
     Serial.println("Time:      Unknown");
   }
+  if (_clock && clock::ntp_enable) {
+    if (!_clock->dhcpServer().empty()) {
+      Serial.printf("NTP:       %s from DHCP, fallback %s\r\n",
+                    _clock->dhcpServer().c_str(),
+                    _clock->configuredServer().c_str());
+    } else {
+      Serial.printf("NTP:       %s\r\n", _clock->configuredServer().c_str());
+    }
+    if (!_clock->syncServer().empty()) {
+      Serial.printf("           last synced with %s\r\n",
+                    _clock->syncServer().c_str());
+    }
+  }
   if (!_rtc) {
     Serial.println("RTC:       Not connected");
   } else if (!_rtc->responding()) {
@@ -854,6 +869,24 @@ void SystemController::fillState(JsonObject state) {
   time["synced"] = _clock->synced();
   if (_clock->synced()) time["local"] = _clock->format("%Y-%m-%d %H:%M:%S %Z");
   time["source"] = application::clock::Clock::sourceName(_clock->source());
+  if (application::clock::ntp_enable) {
+    JsonObject ntp = time["ntp"].to<JsonObject>();
+    ntp["server"] = _clock->configuredServer();
+    if (!_clock->dhcpServer().empty()) ntp["dhcp"] = _clock->dhcpServer();
+    // In the order they are tried
+    JsonArray servers = ntp["servers"].to<JsonArray>();
+    for (const auto& server : application::clock::Clock::servers()) {
+      JsonObject entry = servers.add<JsonObject>();
+      entry["address"] = server.address;
+      entry["dhcp"] = server.dhcp;
+      entry["answering"] = server.answering;
+      entry["silent"] = server.silent;
+    }
+    if (!_clock->syncServer().empty()) {
+      ntp["synced_with"] = _clock->syncServer();
+      ntp["synced_with_dhcp"] = _clock->syncServerFromDhcp();
+    }
+  }
 
   JsonObject display = state["display"].to<JsonObject>();
   display["on"] = display::matrix::Matrix::isOn();

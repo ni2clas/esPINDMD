@@ -19,6 +19,7 @@
 #include <Arduino.h>
 
 #include <string>
+#include <vector>
 
 #include "rtc/Rtc.hpp"
 
@@ -40,6 +41,8 @@ constexpr time_t RTC_CORRECTION_THRESHOLD_S = 2;
 constexpr uint32_t RTC_WRITE_WINDOW_US = 50000;
 // Write the RTC anyway if the window was not hit within this time
 constexpr uint32_t RTC_WRITE_TIMEOUT_MS = 5000;
+// Interval for checking the NTP servers, e.g. for one offered by DHCP
+constexpr uint32_t NTP_SERVER_CHECK_INTERVAL_MS = 1000;
 // Range of years accepted when setting the time manually
 constexpr int MIN_YEAR = 2024;
 constexpr int MAX_YEAR = 2099;
@@ -55,10 +58,27 @@ inline uint8_t colour_g = 103;
 inline uint8_t colour_b = 3;
 inline bool ntp_enable = true;
 inline std::string ntp_server = "pool.ntp.org";
+// Prefer the NTP server offered by DHCP (option 42), the configured server
+// is the fallback
+inline bool ntp_dhcp = true;
 // POSIX timezone string, see https://github.com/nayarsystems/posix_tz_db
 inline std::string ntp_timezone = DEFAULT_TIMEZONE;
 // Minutes between two syncs with the NTP server
 inline uint16_t ntp_interval = 60;
+
+/**
+ * A NTP server SNTP uses, in the order it tries them
+ */
+struct NtpServer {
+  // Name or IP address
+  std::string address;
+  // Offered by DHCP instead of configured
+  bool dhcp;
+  // Answered its last request
+  bool answering;
+  // Answered none of its last 8 requests, or wasn't asked yet
+  bool silent;
+};
 
 /**
  * Source of the current system time
@@ -81,6 +101,11 @@ enum class Source : uint8_t {
  * as the network is available, every sync also updates the real time
  * clock. The time can also be set manually, which is useful for setups
  * without network access.
+ *
+ * A NTP server offered by DHCP (option 42) is preferred. SNTP puts it into
+ * the first slot and clears the others, so the configured server is put
+ * back behind it as the fallback, which SNTP moves on to if the server of
+ * DHCP doesn't answer.
  */
 class Clock {
  private:
@@ -94,13 +119,22 @@ class Clock {
   bool _rtc_write_pending = false;
   uint32_t _rtc_write_requested_at = 0;
   uint32_t _last_rtc_check = 0;
+  uint32_t _last_server_check = 0;
+  // Address of the NTP server offered by DHCP, empty without one
+  std::string _dhcp_server;
+  // Server of the last NTP sync, empty before the first one
+  std::string _sync_server;
+  bool _sync_server_dhcp = false;
 
   void setSource(Source source);
   bool restoreFromRtc(bool aligned);
   void writeRtc();
   bool ntpFresh() const;
+  void checkServers();
+  void updateSyncServer();
 
  public:
+  static void acceptDhcpServers();
   void begin(rtc::Rtc* rtc);
   bool loop();
   bool set(time_t utc);
@@ -110,6 +144,11 @@ class Clock {
   static const char* sourceName(Source source);
   bool synced() const;
   Source source() const;
+  const std::string& syncServer() const;
+  bool syncServerFromDhcp() const;
+  const std::string& dhcpServer() const;
+  const std::string& configuredServer() const;
+  static std::vector<NtpServer> servers();
   String format(const char* format) const;
 };
 

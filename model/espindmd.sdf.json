@@ -225,10 +225,19 @@
             },
             "ntpServer": {
               "label": "NTP server",
-              "description": "Hostname or IP of the NTP server, takes effect after a reboot",
+              "description": "Hostname or IP of the NTP server, the fallback if DHCP offers one, takes effect after a reboot",
               "type": "string",
               "maxLength": 63,
               "default": "pool.ntp.org",
+              "writable": true,
+              "observable": false,
+              "nullable": false
+            },
+            "ntpDhcp": {
+              "label": "NTP server from DHCP",
+              "description": "Whether the NTP server offered by DHCP (option 42) is preferred over the configured one, takes effect after a reboot",
+              "type": "boolean",
+              "default": true,
               "writable": true,
               "observable": false,
               "nullable": false
