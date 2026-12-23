@@ -6,7 +6,7 @@
     "license": "https://www.apache.org/licenses/LICENSE-2.0"
   },
   "namespace": {
-    "espindmd": "https://github.com/niklasbhv/esPINDMD"
+    "espindmd": "https://github.com/ni2clas/esPINDMD"
   },
   "defaultNamespace": "espindmd",
   "sdfThing": {

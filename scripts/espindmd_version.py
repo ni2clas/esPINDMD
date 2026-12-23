@@ -8,7 +8,7 @@ import re
 import subprocess
 
 # Where the source of every published firmware can be found
-REPOSITORY_URL = "https://github.com/niklasbhv/esPINDMD"
+REPOSITORY_URL = "https://github.com/ni2clas/esPINDMD"
 
 
 def get_version(project_dir):

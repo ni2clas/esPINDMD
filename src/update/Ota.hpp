@@ -30,9 +30,10 @@ namespace update::ota {
 
 // URL of the release manifest, either the latest GitHub release or a
 // manifest.json on a local webserver
-inline std::string manifest_url =
-    "https://github.com/niklasbhv/esPINDMD/releases/latest/download/"
+constexpr const char* DEFAULT_MANIFEST_URL =
+    "https://github.com/ni2clas/esPINDMD/releases/latest/download/"
     "manifest.json";
+inline std::string manifest_url = DEFAULT_MANIFEST_URL;
 // Hours between two checks for a new release, 0 only checks on boot
 inline uint16_t check_interval = 6;
 // Install new releases automatically once they are found

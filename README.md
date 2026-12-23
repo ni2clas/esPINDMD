@@ -186,7 +186,7 @@ Without a real time clock, the time is unknown after powering on until it is syn
 
 The esPINDMD checks for new firmware on boot and every few hours. If MQTT is enabled, the firmware shows up as an update entity in Home Assistant, which installs the update on request. Setting `update/auto` to `on` installs new firmware automatically as soon as it is found. The progress is shown on the matrix as well as in Home Assistant.
 
-By default, the latest [GitHub release](https://github.com/niklasbhv/esPINDMD/releases) is used. Releases are created by pushing a version tag, e.g. `v0.1.0`, which builds the firmware for all platforms and publishes it together with a `manifest.json`.
+By default, the latest [GitHub release](https://github.com/ni2clas/esPINDMD/releases) is used. Releases are created by pushing a version tag, e.g. `v0.1.0`, which builds the firmware for all platforms and publishes it together with a `manifest.json`.
 
 To update from a local webserver instead, download the `manifest.json` and the `esPINDMD-*.bin` files of a release into a directory served by the webserver and set the URL of the manifest in the configuration:
 

@@ -25,6 +25,7 @@
 #include "Settings.hpp"
 #include "controller/Problems.hpp"
 #include "storage/FlashGuard.hpp"
+#include "update/Ota.hpp"
 
 namespace storage::configuration {
 
@@ -95,6 +96,38 @@ static constexpr MovedSetting MOVED_SETTINGS[] = {
 // clang-format on
 
 /**
+ * Former defaults of texts, replaced by the current ones when loading. The
+ * configuration stores every value, also defaults that were never changed.
+ */
+struct ReplacedValue {
+  const char* path;
+  const char* old_value;
+  const char* value;
+};
+
+// clang-format off
+static constexpr ReplacedValue REPLACED_VALUES[] = {
+  // The GitHub account of the project was renamed
+  {"update/url", "https://github.com/niklasbhv/esPINDMD/releases/latest/download/manifest.json", update::ota::DEFAULT_MANIFEST_URL},
+};
+// clang-format on
+
+/**
+ * Function used to replace a former default of a text with the current one
+ */
+static bool replaceFormerDefault(const char* path, std::string& value) {
+  for (const ReplacedValue& replaced : REPLACED_VALUES) {
+    if (strcmp(replaced.path, path) == 0 && value == replaced.old_value) {
+      Serial.printf("Configuration: Replacing the former default of %s\r\n",
+                    path);
+      value = replaced.value;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Function used to look up the value of a setting, falling back to its old
  * location if it was moved
  *
@@ -129,12 +162,14 @@ static JsonVariantConst findSetting(const JsonDocument& doc, const char* path,
  * as they may depend on others, e.g. the Wi-Fi password on the SSID.
  *
  * @param ignored Collects the ignored values with the reason, if given
- * @return true if a transient setting was assigned, the configuration has
- *         to be saved then so the value is not applied again
+ * @return true if a transient setting was assigned or a former default
+ *         replaced, the configuration has to be saved then so the value is
+ *         not applied again
  */
 static bool fromJson(const JsonDocument& doc,
                      std::vector<std::string>* ignored = nullptr) {
   bool transient_assigned = false;
+  bool replaced = false;
   std::vector<bool> assigned(settings::count, false);
   for (size_t i = 0; i < settings::count; i++) {
     const settings::Setting& setting = settings::all[i];
@@ -149,13 +184,16 @@ static bool fromJson(const JsonDocument& doc,
         ignored->push_back(std::string(setting.path) + ": " + reason);
     };
     std::visit(
-        [&value, &setting, &assigned, &ignore, i](auto* target) {
+        [&value, &setting, &assigned, &ignore, &replaced, i](auto* target) {
           using T = std::remove_pointer_t<decltype(target)>;
           if (!value.is<T>()) {
             ignore("invalid type");
             return;
           }
           T result = value.as<T>();
+          if constexpr (std::is_same_v<T, std::string>) {
+            replaced |= replaceFormerDefault(setting.path, result);
+          }
           int32_t checked = 0;
           if constexpr (std::is_same_v<T, std::string>) {
             checked = result.length();
@@ -194,7 +232,7 @@ static bool fromJson(const JsonDocument& doc,
     transient_assigned = true;
     if (settings::all[i].consume) settings::all[i].consume();
   }
-  return transient_assigned;
+  return transient_assigned || replaced;
 }
 
 /**
@@ -295,7 +333,7 @@ bool Configuration::load() {
     return false;
   }
   // Transient values in the internal flash were stored by older firmware,
-  // they are consumed and overwritten
+  // they are consumed and overwritten, as are former defaults
   if (fromJson(doc)) save();
   return true;
 }
@@ -357,9 +395,10 @@ bool Configuration::importFromSd() {
   // Consumed before writing anything, so a password set in the file is
   // replaced by its hash in the internal flash and in the file. The file is
   // rewritten even if nothing changed, so the value isn't applied again.
-  bool transient_assigned = fromJson(doc, &ignored);
+  // Former defaults in the file are replaced in it the same way.
+  bool rewrite = fromJson(doc, &ignored);
   reportIgnored(ignored);
-  if (transient_assigned) {
+  if (rewrite) {
     Serial.println("Configuration: Imported the configuration file");
     save();
     return true;
