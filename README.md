@@ -17,6 +17,7 @@ esPINDMD supports the following features:
 - Random or sequential GIF playback
 - Wi-Fi support including support for a fully local setup
 - Support for MQTT including Home Assistant auto discovery
+- MQTT over TLS and an HTTPS web interface, with certificates imported by copy and paste
 - Support for over the air updates compatible with Home Assistant
 - Optional automatic dimming using a BH1750, LTR-303 or LTR-329 light sensor
 - Optional DS3231 real time clock or the onboard PCF85063 of the Waveshare ESP32-S3-RGB-Matrix, keeping the time without network
@@ -70,7 +71,7 @@ Each esPINDMD identifies itself by its MAC address, so several devices can share
 
 MQTT connects unencrypted by default. Setting `network/mqtt/tls` to `on` connects using TLS (MQTTS) instead, brokers usually expect it on port `8883` (`network/mqtt/port`). With TLS enabled, the device never falls back to an unencrypted connection. If the certificates can't be used, it doesn't connect at all and the log and the web interface show the error.
 
-The broker is always verified. On boot, the esPINDMD creates the directories `certs` and `certs/mqtt` on the SD card, each with a `README.txt` describing its files, all in PEM format:
+The broker is always verified. The certificates are kept on the SD card. They can be imported on the [Certificates page](#certificates-page) of the web interface, or copied onto the card. On boot, the esPINDMD creates the directories `certs`, `certs/mqtt` and `certs/web` on the SD card, each with a `README.txt` describing its files, all in PEM format:
 
 | File | Purpose |
 |---|---|
@@ -78,8 +79,9 @@ The broker is always verified. On boot, the esPINDMD creates the directories `ce
 | `certs/mqtt/ca.crt` | Optional. CA that issued the certificate of the broker. If present, only this CA is trusted for MQTT. |
 | `certs/mqtt/client.crt` + `certs/mqtt/client.key` | Optional, only together. Certificate and unencrypted private key the device authenticates itself with at the broker (mutual TLS), instead of or in addition to the username and password. |
 | `certs/mqtt/client.key.enc` | Created by the device, see below. |
+| `certs/web/server.crt` + `certs/web/server.key` | Optional, only together. Certificate of the web interface replacing the self-signed one, see [HTTPS](#https). |
 
-The private key doesn't stay unencrypted on the card. On boot, the esPINDMD encrypts `client.key` using AES-256-GCM with a random key that is generated on the device and only kept in its internal flash. It saves the result as `client.key.enc`, checks that it can decrypt it, and only then overwrites `client.key` with zeros and deletes it. From then on, the card alone does not reveal the key, and the encrypted file only works on this device. Keep a copy of the key elsewhere, e.g. to set up another device.
+The private key doesn't stay unencrypted on the card. A key imported in the web interface is only ever written encrypted. A key copied onto the card is encrypted on boot: the esPINDMD encrypts `client.key` using AES-256-GCM with a random key that is generated on the device and only kept in its internal flash. It saves the result as `client.key.enc`, checks that it can decrypt it, and only then overwrites `client.key` with zeros and deletes it. From then on, the card alone does not reveal the key, and the encrypted file only works on this device. Keep a copy of the key elsewhere, e.g. to set up another device.
 
 - To replace the key, place the new `client.key` next to the old `client.key.enc`. An unencrypted key always takes precedence and replaces the encrypted one.
 - If the device can't decrypt `client.key.enc`, e.g. after erasing its flash or when the card comes from another device, MQTT does not connect and the log asks for the unencrypted key again.
@@ -95,7 +97,23 @@ Problems the device runs into are shown in a red banner above every page until t
 
 ### HTTPS
 
-The web interface is only served using HTTPS, plain HTTP requests on port 80 are redirected. On the first boot, the esPINDMD generates an ECDSA P-256 key and a self-signed certificate for `esPINDMD-xxxxxx.local`, which are kept in the internal flash across reboots and updates. This takes a moment, the matrix shows `Generating HTTPS certificate` meanwhile. As the certificate is not signed by a known authority, the browser shows a warning on the first visit. Before accepting it, compare the SHA-256 fingerprint shown by the browser with the one printed on the serial console at boot and on the info screen (`i`) of the menu. The web interface shows it as well once trusted. The action `network/web/certificate/renew` generates a new certificate. Setting `network/web/certificate/curve` to `P-384` uses an ECDSA P-384 key instead, which is stronger against classical attacks but slows down every new connection, as the ESP32-S3 has no ECC accelerator. A new certificate is generated on the next boot. Neither curve protects against quantum computers.
+The web interface is only served using HTTPS, plain HTTP requests on port 80 are redirected. On the first boot, the esPINDMD generates an ECDSA P-256 key and a self-signed certificate for `esPINDMD-xxxxxx.local`, which are kept in the internal flash across reboots and updates. This takes a moment, the matrix shows `Generating HTTPS certificate` meanwhile. As the certificate is not signed by a known authority, the browser shows a warning on the first visit. Before accepting it, compare the SHA-256 fingerprint shown by the browser with the one printed on the serial console at boot and on the info screen (`i`) of the menu. The web interface shows it as well once trusted. The action `network/web/certificate/renew` generates a new certificate. `network/web/certificate/algorithm` selects another key: `ECDSA P-384` is stronger against classical attacks but slows down every new connection, as the ESP32-S3 has no ECC accelerator, `RSA 2048`, `RSA 3072` and `RSA 4096` are slower still, and RSA 3072 and 4096 take minutes to generate. A new certificate is generated on the next boot. None of them protects against quantum computers.
+
+Instead of the self-signed certificate, the web interface can use an own certificate, e.g. one issued by an own CA that the browsers already trust, so they open the page without a warning. Import it with its private key on the [Certificates page](#certificates-page), or copy it onto the SD card as `certs/web/server.crt` and `certs/web/server.key`. Like the MQTT client key, the key is encrypted with the device key and only kept encrypted as `server.key.enc`. The certificate may be followed by the intermediate certificates of its chain. It has to be issued for the name the page is opened with, e.g. `esPINDMD-xxxxxx.local`, its IP address, or a name in the local DNS. An imported certificate takes precedence after a reboot. If it can't be used, e.g. because the key doesn't match or the card is missing, the device falls back to the self-signed certificate and shows the problem, so the web interface stays reachable. The status page tells the two apart: `Self-signed, generated` for the certificate of the device, and `Imported` with its issuer and expiry date for an own one. Removing the imported certificate, or the action `network/web/certificate/renew`, returns to a self-signed one.
+
+### Certificates page
+
+The Certificates page of the web interface imports the certificates by copy and paste, so the SD card doesn't have to be taken out. It has a card for each of them:
+
+| Card | Needs | Written to |
+|---|---|---|
+| MQTT broker CA | the CA certificate | `certs/mqtt/ca.crt` |
+| MQTT client certificate | the certificate and its private key | `certs/mqtt/client.crt`, `certs/mqtt/client.key.enc` |
+| Web interface certificate | the certificate, optionally with its chain, and its private key | `certs/web/server.crt`, `certs/web/server.key.enc` |
+
+Paste the certificates and keys in PEM format, including the `-----BEGIN` and `-----END` lines, or load them from a file with `Load file`. Before anything is written, the device checks that the certificate is valid and that the key belongs to it. Password protected keys are not supported, remove the password first, e.g. with `openssl pkey -in key.pem -out plain.pem`. The private key is only written to the card encrypted, see [MQTT over TLS](#mqtt-over-tls), and never sent back to the browser.
+
+Each card shows what is on the card: the subject, the issuer, the names the certificate is issued for, its expiry date and the length of its chain. The page also warns about an expired certificate, a web interface certificate that isn't issued for the name the page was opened with, or MQTT certificates while MQTT over TLS is turned off. The certificates are read on boot, so an import or removal takes effect after a reboot, which the page offers. The certificates need an SD card and stay on it on a factory reset.
 
 ### Login
 
@@ -343,6 +361,7 @@ The [Waveshare ESP32-S3-RGB-Matrix](https://www.waveshare.com/esp32-s3-rgb-matri
 - Its onboard PCF85063 real time clock is used, it keeps the time with a battery connected to the 2 pin SH1.0 battery connector of the board (J4 in its schematic). It sits on the onboard I2C bus on GPIO47 and GPIO48, which has no connector and can't be used for anything else. Its onboard SHTC3 measures the temperature and humidity, see [Temperature and Humidity](#temperature-and-humidity). The other onboard parts (QMI8658, ES8311, ES7210) are not used.
 - A light sensor or a DS3231 is connected to the 4 pin GPIO header, which has GND, 3V3, GPIO46 (SDA) and GPIO45 (SCL) from pin 4 down, the order of a STEMMA QT / Qwiic cable. A connected DS3231 is used instead of the onboard real time clock, as it is far more accurate. GPIO45 and GPIO46 are strapping pins, the pull-ups of the sensor boards keep them high during a reset, which this board boots with as its flash voltage is set by an eFuse.
 - The flash uses GPIO33 to GPIO37, these pins can't be used for anything else.
+- Connect the separate power USB-C port as well, not only the USB-C port used for flashing. Powered only through the data port, the board dropped off USB and Wi-Fi on resets, e.g. when flashing it or on a reboot, and stayed off until it was plugged in again. The computer then reported no device on its USB-C port at all, while the firmware itself restarted fine. With both ports connected, flashing, reboots and restarts during the startup work reliably.
 
 ### Light Sensor
 
