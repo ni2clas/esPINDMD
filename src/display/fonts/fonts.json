@@ -1,0 +1,84 @@
+{
+  "comment": "Sources of the fonts in this directory, converted by scripts/fonts.py. The license page of the web interface lists them from here.",
+  "sources": [
+    {
+      "name": "Adafruit GFX Library 5x7 font",
+      "builtin": "glcdfont",
+      "comment": "The built-in font of the installed library, covered by its license",
+      "fonts": [
+        {"name": "Classic5x7"}
+      ]
+    },
+    {
+      "name": "Spleen",
+      "version": "2.3.0",
+      "license": "BSD-2-Clause",
+      "url": "https://github.com/fcambus/spleen",
+      "download": "https://github.com/fcambus/spleen/releases/download/2.3.0/spleen-2.3.0.tar.gz",
+      "license_file": "spleen-2.3.0/LICENSE",
+      "fonts": [
+        {"name": "Spleen12px", "file": "spleen-2.3.0/spleen-6x12.bdf", "size": 12},
+        {"name": "Spleen16px", "file": "spleen-2.3.0/spleen-8x16.bdf", "size": 16},
+        {"name": "Spleen24px", "file": "spleen-2.3.0/spleen-12x24.bdf", "size": 24},
+        {"name": "Spleen32px", "file": "spleen-2.3.0/spleen-16x32.bdf", "size": 32}
+      ]
+    },
+    {
+      "name": "Press Start 2P",
+      "shown_as": "Arcade",
+      "version": "google/fonts ba5b6e5",
+      "license": "OFL-1.1",
+      "url": "https://github.com/google/fonts/tree/main/ofl/pressstart2p",
+      "download": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/pressstart2p/PressStart2P-Regular.ttf",
+      "license_download": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/pressstart2p/OFL.txt",
+      "fonts": [
+        {"name": "Arcade8px", "file": "PressStart2P-Regular.ttf", "size": 8}
+      ]
+    },
+    {
+      "name": "Silkscreen",
+      "version": "google/fonts ba5b6e5",
+      "license": "OFL-1.1",
+      "url": "https://github.com/google/fonts/tree/main/ofl/silkscreen",
+      "download": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/silkscreen/Silkscreen-Regular.ttf",
+      "license_download": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/silkscreen/OFL.txt",
+      "fonts": [
+        {"name": "Silkscreen8px", "file": "Silkscreen-Regular.ttf", "size": 8}
+      ]
+    },
+    {
+      "name": "VT323",
+      "version": "google/fonts ba5b6e5",
+      "license": "OFL-1.1",
+      "url": "https://github.com/google/fonts/tree/main/ofl/vt323",
+      "download": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/vt323/VT323-Regular.ttf",
+      "license_download": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/vt323/OFL.txt",
+      "fonts": [
+        {"name": "Vt323_16px", "file": "VT323-Regular.ttf", "size": 16},
+        {"name": "Vt323_24px", "file": "VT323-Regular.ttf", "size": 24},
+        {"name": "Vt323_32px", "file": "VT323-Regular.ttf", "size": 32}
+      ]
+    },
+    {
+      "name": "DSEG",
+      "shown_as": "Seven segment, Fourteen segment",
+      "version": "0.46",
+      "license": "OFL-1.1",
+      "url": "https://github.com/keshikan/DSEG",
+      "download": "https://github.com/keshikan/DSEG/releases/download/v0.46/fonts-DSEG_v046.zip",
+      "license_file": "fonts-DSEG_v046/DSEG-LICENSE.txt",
+      "fonts": [
+        {"name": "SevenSegment12px", "file": "fonts-DSEG_v046/DSEG7-Classic/DSEG7Classic-Bold.ttf", "size": 12},
+        {"name": "SevenSegment16px", "file": "fonts-DSEG_v046/DSEG7-Classic/DSEG7Classic-Bold.ttf", "size": 16},
+        {"name": "SevenSegment20px", "file": "fonts-DSEG_v046/DSEG7-Classic/DSEG7Classic-Bold.ttf", "size": 20},
+        {"name": "SevenSegment24px", "file": "fonts-DSEG_v046/DSEG7-Classic/DSEG7Classic-Bold.ttf", "size": 24},
+        {"name": "SevenSegment28px", "file": "fonts-DSEG_v046/DSEG7-Classic/DSEG7Classic-Bold.ttf", "size": 28},
+        {"name": "FourteenSegment12px", "file": "fonts-DSEG_v046/DSEG14-Classic/DSEG14Classic-Bold.ttf", "size": 12},
+        {"name": "FourteenSegment16px", "file": "fonts-DSEG_v046/DSEG14-Classic/DSEG14Classic-Bold.ttf", "size": 16},
+        {"name": "FourteenSegment20px", "file": "fonts-DSEG_v046/DSEG14-Classic/DSEG14Classic-Bold.ttf", "size": 20},
+        {"name": "FourteenSegment24px", "file": "fonts-DSEG_v046/DSEG14-Classic/DSEG14Classic-Bold.ttf", "size": 24},
+        {"name": "FourteenSegment28px", "file": "fonts-DSEG_v046/DSEG14-Classic/DSEG14Classic-Bold.ttf", "size": 28}
+      ]
+    }
+  ]
+}

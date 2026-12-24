@@ -27,6 +27,8 @@
 #include <vector>
 
 #include "controller/MemoryTrace.hpp"
+#include "display/Fonts.hpp"
+#include "display/Matrix.hpp"
 #include "network/Auth.hpp"
 #include "network/CertificateFiles.hpp"
 #include "network/Mqtt.hpp"
@@ -634,6 +636,7 @@ int Web::process(httpd_method_t method, const std::string& path,
     if (path == std::string(CERTIFICATES_PATH) + "/remove") {
       return handleRemoveCertificate(request, response);
     }
+    if (path == FONT_PREVIEW_PATH) return handleFontPreview(request, response);
   }
   response["error"] = "Not found";
   return 404;
@@ -905,6 +908,79 @@ int Web::handlePower(const JsonDocument& body, JsonDocument& response) {
   }
   if (_handlers.on_power) _handlers.on_power(body["on"].as<bool>());
   response["ok"] = true;
+  return 200;
+}
+
+/**
+ * Function used to render a text in a font family the way the matrix shows
+ * it, at the size of the matrix, e.g. the current time in the font and the
+ * size picked in the settings before saving them. Returns the pixels as
+ * rows of hex bytes, the leftmost pixel in the highest bit, the height of
+ * the digits used, the sizes of the font and whether the text only fit
+ * with the tiny fallback font.
+ */
+int Web::handleFontPreview(const JsonDocument& body, JsonDocument& response) {
+  const char* font = body["font"] | "";
+  const char* text = body["text"] | "";
+  // Maximum height of the digits, 0 for as large as fits
+  int size = body["size"] | 0;
+  if (size < 0 || size > UINT8_MAX) {
+    response["error"] = "The size needs to be 0 to 255";
+    return 400;
+  }
+  bool known = false;
+  for (const char* const* option = display::fonts::OPTIONS; *option; option++) {
+    if (strcmp(font, *option) == 0) known = true;
+  }
+  if (!known) {
+    response["error"] = "Unknown font";
+    return 400;
+  }
+  size_t length = strlen(text);
+  bool printable = length > 0 && length <= MAX_PREVIEW_TEXT_LENGTH;
+  for (size_t i = 0; printable && i < length; i++) {
+    printable = text[i] >= 0x20 && text[i] <= 0x7E;
+  }
+  if (!printable) {
+    response["error"] = "The text needs 1 to " +
+                        std::to_string(MAX_PREVIEW_TEXT_LENGTH) +
+                        " printable ASCII characters";
+    return 400;
+  }
+  uint16_t width = display::matrix::panel_width;
+  uint16_t height = display::matrix::panel_height;
+  GFXcanvas1 canvas(width, height);
+  if (width == 0 || height == 0 || !canvas.getBuffer()) {
+    response["error"] = "The matrix is not available";
+    return 503;
+  }
+  const display::fonts::Family& family = display::fonts::find(font);
+  display::fonts::Face face = display::fonts::drawCentered(
+      canvas, family, String(text), width, height, size, 1);
+
+  static const char HEX_DIGITS[] = "0123456789abcdef";
+  const uint8_t* buffer = canvas.getBuffer();
+  size_t row_bytes = (width + 7) / 8;
+  std::string row;
+  JsonArray rows = response["rows"].to<JsonArray>();
+  for (uint16_t y = 0; y < height; y++) {
+    row.clear();
+    for (size_t x = 0; x < row_bytes; x++) {
+      uint8_t value = buffer[y * row_bytes + x];
+      row += HEX_DIGITS[value >> 4];
+      row += HEX_DIGITS[value & 0x0F];
+    }
+    rows.add(row);
+  }
+  response["width"] = width;
+  response["height"] = height;
+  response["fallback"] = display::fonts::isFallback(face);
+  response["digit_height"] = display::fonts::digitHeight(face);
+  // Smallest first, as they are offered to the user
+  JsonArray heights = response["heights"].to<JsonArray>();
+  for (size_t i = family.count; i > 0; i--) {
+    heights.add(display::fonts::digitHeight(family.faces[i - 1]));
+  }
   return 200;
 }
 

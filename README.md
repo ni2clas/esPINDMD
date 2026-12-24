@@ -15,6 +15,7 @@ esPINDMD supports the following features:
 - Support for ESP32-S3 based boards with octal PSRAM
 - Easy to assemble and setup
 - Random or sequential GIF playback
+- Clock with ten built-in fonts, from bold FreeFont faces to pixel and segment display fonts, sized to fit the matrix
 - Wi-Fi support including support for a fully local setup
 - Support for MQTT including Home Assistant auto discovery
 - MQTT over TLS and an HTTPS web interface, with certificates imported by copy and paste
@@ -44,6 +45,33 @@ The esPINDMD can be set up in two ways, which can also be combined:
 GIFs are played from the `gif` directory of the SD card, including all sub directories. The directory is created on boot if it is missing. The esPINDMD keeps an index of all GIFs (`.gifindex` in the root of the SD card), which is rebuilt on boot whenever the `gif` directory changed and is used to play them in random order. Setting `application/gif/random` to `Sequential` plays them in the order of the index instead, with MQTT enabled this can also be changed using the `GIF order` select in Home Assistant. Without a SD card, the esPINDMD runs as a clock only.
 
 Before each GIF, the time is shown for `application/clock/show/time` seconds and the date for `application/clock/show/date` seconds (5 each by default, 0 to 3600). `0` skips the screen, e.g. to only play GIFs. If nothing is left to show, e.g. both are `0` and there are no GIFs, the matrix stays dark. The date is skipped until the time is known. Changes apply right away, also to the screen currently shown. With MQTT enabled, both show up as the `Time duration` and `Date duration` numbers in Home Assistant.
+
+### Fonts
+
+The time and the date each have their own font, `application/clock/font/time` and `application/clock/font/date`, selected from the fonts built into the firmware. Each font comes in several sizes, and the largest one the text fits the matrix with is used, so the same setting works on a 64 and a 128 pixel wide matrix. Digits are measured as the widest digit of the font, so the size doesn't change with the time. If even the smallest size is too large, e.g. the date on a 64 pixel wide matrix, a tiny 3x5 font is used instead.
+
+`application/clock/font_size/time` and `application/clock/font_size/date` limit the height of the digits in pixels, e.g. a smaller time on a large matrix. `0`, the default, means as large as fits. Each font only comes in a few sizes, so the largest one up to that height is used, or the smallest one if the limit is below it. The limit is a maximum: if the text doesn't fit the matrix at that size, a smaller size is used instead of cutting it off. As the height is given in pixels, a size stays about the same when switching to another font.
+
+Changes apply right away. In the settings of the web interface, the size settings show a preview below them: the device renders the current time and date of the browser in the picked font and size the way the matrix shows it, at its size, and the page draws it in the colour of the clock, before anything is saved. Below the preview, it lists the height of the digits used and the sizes the font comes in.
+
+| Font               | Style                                                                                      | Source                                                            |
+|--------------------|--------------------------------------------------------------------------------------------|-------------------------------------------------------------------|
+| `mono-bold`        | Bold monospaced, the default                                                               | GNU FreeFont FreeMono Bold, shipped with the Adafruit GFX library |
+| `sans-bold`        | Bold sans serif                                                                            | GNU FreeFont FreeSans Bold                                        |
+| `serif-bold`       | Bold serif                                                                                 | GNU FreeFont FreeSerif Bold                                       |
+| `classic`          | The 5x7 font of the info screens, scaled up                                                | Adafruit GFX library                                              |
+| `spleen`           | Thin monospaced bitmap font, drawn for each size                                           | [Spleen](https://github.com/fcambus/spleen), BSD-2-Clause         |
+| `vt323`            | Terminal font                                                                              | [VT323](https://github.com/google/fonts/tree/main/ofl/vt323), OFL |
+| `arcade`           | 8x8 arcade font, scaled up                                                                 | [Press Start 2P](https://github.com/google/fonts/tree/main/ofl/pressstart2p), OFL |
+| `silkscreen`       | Small capitals, scaled up                                                                  | [Silkscreen](https://github.com/google/fonts/tree/main/ofl/silkscreen), OFL |
+| `seven-segment`    | Seven segment display, letters are shown as far as segments allow, e.g. `dEc`              | [DSEG7](https://github.com/keshikan/DSEG) Classic Bold, OFL       |
+| `fourteen-segment` | Fourteen segment display, shows letters as well                                            | [DSEG14](https://github.com/keshikan/DSEG) Classic Bold, OFL      |
+
+<img alt="The time and the date in each font on a 128x32 and a 64x32 matrix, with the sizes of each font and the size used" src="assets/fonts/fonts.png" width="800">
+
+The picture shows each font on a 128x32 and a 64x32 matrix in the size the firmware picks with the size setting at `0`, rendered from the font headers following the same fitting and centering as the firmware. Next to the name of each font are the heights of its digits in pixels, the values that make a difference for the size settings, and above each matrix the height used. On the 64x32 matrix, the date only fits with `vt323` and `silkscreen`, the other fonts fall back to the tiny font.
+
+Press Start 2P and DSEG reserve their names for the original fonts, so their converted versions are named after their style. The fonts are converted into headers in [src/display/fonts](src/display/fonts) by `scripts/fonts.py`, which downloads the sources listed in `fonts.json` there and trims each glyph to its lit pixels, so the text gets centered exactly. To add a font, add it to `fonts.json`, run `nix-shell -p freetype pkg-config gcc --run 'python3 scripts/fonts.py'` and add its sizes as a family to `src/display/Fonts.cpp`. All fonts together take about 100KB of flash.
 
 ## Sleep schedule
 
@@ -179,7 +207,7 @@ Enter the new value, an empty line keeps the current one
 brightness> 120
 ```
 
-Entries are selected by their number. Changes to the colour of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
+Entries are selected by their number. Changes to the colour and the fonts of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
 
 ## Time
 
@@ -398,5 +426,7 @@ The sensor sits on the board, which the ESP32 and the matrix warm up, so it read
 This project is licensed under the [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0).
 
 The web interface lists the licenses of the firmware and of all components built into it at `/licenses`, reachable without logging in, together with a link to the source code of the running version. The page is generated on every build by `scripts/web_assets.py`, which fails if a license text is missing.
+
+The fonts converted into the firmware keep their own licenses, listed in [src/display/fonts/licenses](src/display/fonts/licenses) and on the license page.
 
 The `sm16380` driver is based on [SM16380_DMA](https://github.com/StubbyDevs/sm16380-esp32s3-dma) 0.1.0 by StubbyDevs, licensed under the [MIT license](lib/SM16380_DMA/LICENSE). esPINDMD uses it as the base for its own driver in [lib/SM16380_DMA](lib/SM16380_DMA) and extends it to work with the device, the changes are listed in its README.

@@ -6,6 +6,14 @@
         "g": 103,
         "b": 3
       },
+      "font": {
+        "time": "mono-bold",
+        "date": "mono-bold"
+      },
+      "font_size": {
+        "time": 0,
+        "date": 0
+      },
       "show": {
         "time": 5,
         "date": 5

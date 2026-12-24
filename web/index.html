@@ -110,6 +110,9 @@ summary { padding: 12px 16px; cursor: pointer; font-weight: 600; text-transform:
 .setting .control { grid-row: span 2; }
 .setting.changed .name::after { content: " •"; color: var(--accent); }
 .setting .error { grid-column: 1 / -1; color: var(--bad); font-size: 13px; }
+.font-preview { grid-column: 1 / -1; display: grid; gap: 4px; }
+.font-preview canvas { width: 100%; max-width: 512px; image-rendering: pixelated; background: #000; border-radius: 6px; }
+.font-preview .note { color: var(--muted); font-size: 13px; }
 .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; color: var(--muted); font-family: system-ui, sans-serif; }
 .savebar { position: sticky; bottom: 0; display: flex; gap: 12px; justify-content: flex-end; align-items: center; padding: 12px 0; background: var(--bg); }
 .savebar span { color: var(--muted); flex: 1; }
@@ -635,6 +638,7 @@ function renderSettings() {
   }));
   updateDependents();
   updateSaveBar();
+  refreshFontPreviews();
 }
 
 // Settings only taking effect with the value of another one, e.g. the
@@ -726,7 +730,84 @@ function settingRow(s) {
   if (s.unavailable && (input.tagName === "INPUT" || input.tagName === "SELECT") && !(s.type === "bool" && s.can_turn_off && s.value)) input.disabled = true;
   row.append(name, el("div", { className: "control" }, input), el("div", { className: "desc", textContent: s.description }));
   if (s.unavailable) row.append(el("div", { className: "unavailable", textContent: s.unavailable }));
+  if (FONT_PREVIEWS[s.path]) row.append(el("div", { className: "font-preview" }, [el("canvas"), el("div", { className: "note" })]));
   return row;
+}
+
+// Previews of the font settings: the device renders the text the way the
+// matrix shows it, at its size, the page draws the pixels in the colour of
+// the clock. The text is the time and date of this browser.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n) => String(n).padStart(2, "0");
+// Shown below the size setting, which follows the font setting
+const FONT_PREVIEWS = {
+  "application/clock/font_size/time": {
+    font: "application/clock/font/time",
+    text: (d) => `${two(d.getHours())}:${two(d.getMinutes())}`,
+  },
+  "application/clock/font_size/date": {
+    font: "application/clock/font/date",
+    text: (d) => `${two(d.getDate())}.${MONTHS[d.getMonth()]}.${d.getFullYear()}`,
+  },
+};
+const previewOf = (path) => Object.entries(FONT_PREVIEWS).find(([size, p]) => size === path || p.font === path);
+const PREVIEW_CELL = 4;
+
+// The value a setting has once the changes are saved
+function pendingValue(path) {
+  return changes.has(path) ? changes.get(path) : settings.find((x) => x.path === path)?.value;
+}
+
+let previewTimer = 0;
+let previewRun = 0;
+function refreshFontPreviews() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    // A newer refresh replaces this one, the device handles one request at a time
+    const run = ++previewRun;
+    const colour = ["r", "g", "b"].map((c) => pendingValue(`application/clock/colour/${c}`) ?? 255);
+    for (const row of document.querySelectorAll(".setting")) {
+      const preview = FONT_PREVIEWS[row.dataset.path];
+      if (!preview) continue;
+      const note = row.querySelector(".font-preview .note");
+      try {
+        const request = {
+          font: pendingValue(preview.font),
+          size: pendingValue(row.dataset.path) || 0,
+          text: preview.text(new Date()),
+        };
+        // Retried once, the device may be busy with another request
+        const data = await api("/api/fonts/preview", request).catch(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          return api("/api/fonts/preview", request);
+        });
+        if (run !== previewRun) return;
+        drawPreview(row.querySelector(".font-preview canvas"), data, colour);
+        note.textContent = data.fallback
+          ? "Too large for the matrix in this font even at its smallest size, the tiny fallback font is used"
+          : `Digits ${data.digit_height} pixels high, the font comes with ${data.heights.join(", ")} pixels`;
+      } catch (e) {
+        if (run === previewRun) note.textContent = `No preview: ${e.message}`;
+      }
+    }
+  }, 150);
+}
+
+// Each pixel of the matrix as a dot, unlit ones dark grey
+function drawPreview(canvas, data, colour) {
+  canvas.width = data.width * PREVIEW_CELL;
+  canvas.height = data.height * PREVIEW_CELL;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const lit = `rgb(${colour.join(",")})`;
+  data.rows.forEach((row, y) => {
+    for (let x = 0; x < data.width; x++) {
+      const on = parseInt(row.substr((x >> 3) * 2, 2), 16) & (0x80 >> (x & 7));
+      context.fillStyle = on ? lit : "#1a1a1a";
+      context.fillRect(x * PREVIEW_CELL, y * PREVIEW_CELL, PREVIEW_CELL - 1, PREVIEW_CELL - 1);
+    }
+  });
 }
 
 function track(s, row, value, changed) {
@@ -735,6 +816,7 @@ function track(s, row, value, changed) {
   row.querySelector(".error")?.remove();
   updateDependents();
   updateSaveBar();
+  if (previewOf(s.path) || s.path.startsWith("application/clock/colour/")) refreshFontPreviews();
 }
 
 function updateSaveBar() {

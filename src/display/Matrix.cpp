@@ -281,20 +281,6 @@ int8_t Matrix::prepareDeepSleep() {
   return pins_oe;
 }
 
-void Matrix::setCenteredCursorPosition(const String &text) {
-  int16_t x, y;
-  int16_t x1, y1;
-  uint16_t w, h;
-
-  gfx().getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
-
-  // The bounds start x1/y1 away from the cursor, e.g. the space left of the
-  // first glyph of the FreeMono fonts, so the visible text gets centered
-  x = (static_cast<int16_t>(panel_width) - static_cast<int16_t>(w)) / 2 - x1;
-  y = (static_cast<int16_t>(panel_height) - static_cast<int16_t>(h)) / 2 - y1;
-  gfx().setCursor(x, y);
-}
-
 /**
  * Shows the logo centered on the matrix, cut off on smaller matrices
  */
@@ -414,26 +400,26 @@ uint16_t Matrix::textColour() {
 }
 
 /**
- * Shows a single text centered on the matrix using the given font
+ * Shows a single text centered on the matrix, in the largest size of the
+ * font family it fits with, up to the given height of the digits
  */
-void Matrix::printCentered(const String &text, const GFXfont *font) {
+void Matrix::printCentered(const String &text, const fonts::Family *family,
+                           uint8_t max_height) {
   panel->clear();
-  gfx().setFont(font);
-  gfx().setTextSize(1);
-  gfx().setTextColor(textColour());
-  setCenteredCursorPosition(text);
-  gfx().print(text);
+  if (!family) family = &fonts::find(fonts::DEFAULT_FAMILY);
+  fonts::drawCentered(gfx(), *family, text, panel_width, panel_height,
+                      max_height, textColour());
   panel->show();
 }
 
 void Matrix::printClock(const String &time) {
   Lock lock;
-  printCentered(time, &FreeMonoBold18pt7b);
+  printCentered(time, fonts::clock_time, application::clock::font_size_time);
 }
 
 void Matrix::printDate(const String &date) {
   Lock lock;
-  printCentered(date, &FreeMonoBold9pt7b);
+  printCentered(date, fonts::clock_date, application::clock::font_size_date);
 }
 
 /**

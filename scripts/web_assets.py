@@ -9,8 +9,9 @@
 #
 # The license page lists every component built into the firmware of this
 # environment with its license text: esPINDMD, the vendored and the
-# installed libraries, the Arduino core and ESP-IDF. The build fails if a
-# license text is missing, so no firmware is built without them.
+# installed libraries, the converted fonts, the Arduino core and ESP-IDF.
+# The build fails if a license text is missing, so no firmware is built
+# without them.
 
 import base64
 import gzip
@@ -161,6 +162,22 @@ def collect_components():
         add(name, lib_version + " (modified)", license_name, url,
             find_license(directory),
             "Modified copy, the changes are listed in lib/%s/README.md" % entry)
+
+    # Fonts converted into the firmware by scripts/fonts.py, the built-in
+    # font of the Adafruit GFX library is covered by the library below
+    fonts_dir = os.path.join(project_dir, "src", "display", "fonts")
+    with open(os.path.join(fonts_dir, "fonts.json"), encoding="utf-8") as f:
+        font_sources = json.load(f)["sources"]
+    for font in font_sources:
+        if font.get("builtin"):
+            continue
+        note = "Converted to a bitmap font"
+        if font.get("shown_as"):
+            note += ", shown as " + html.escape(font["shown_as"])
+        add(font["name"] + " font", font["version"], font["license"],
+            font["url"], os.path.join(fonts_dir, "licenses",
+                                      re.sub(r"\W", "", font["name"]) + ".txt"),
+            note)
 
     # Libraries installed by PlatformIO for this environment
     libdeps = os.path.join(env.subst("$PROJECT_LIBDEPS_DIR"), env["PIOENV"])

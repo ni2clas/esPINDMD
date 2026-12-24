@@ -25,6 +25,7 @@
 #include "application/Clock.hpp"
 #include "application/Sleep.hpp"
 #include "bus/I2c.hpp"
+#include "display/Fonts.hpp"
 #include "display/Matrix.hpp"
 #include "network/Auth.hpp"
 #include "network/Certificate.hpp"
@@ -214,6 +215,10 @@ Setting all[] = {
   {"application/clock/colour/r", &clock::colour_r, 0, 255, NONE, "Red component of the clock colour"},
   {"application/clock/colour/g", &clock::colour_g, 0, 255, NONE, "Green component of the clock colour"},
   {"application/clock/colour/b", &clock::colour_b, 0, 255, NONE, "Blue component of the clock colour"},
+  {"application/clock/font/time", &clock::font_time, 1, 31, NONE, "Font of the time, its size is set by font_size/time", nullptr, nullptr, nullptr, display::fonts::OPTIONS},
+  {"application/clock/font_size/time", &clock::font_size_time, 0, 255, NONE, "Maximum height of the digits of the time in pixels, 0 for as large as fits the matrix. Each font comes in a few sizes, the largest one up to this height is used, smaller if the text doesn't fit the matrix."},
+  {"application/clock/font/date", &clock::font_date, 1, 31, NONE, "Font of the date, its size is set by font_size/date. The segment fonts show letters in their style, e.g. the month.", nullptr, nullptr, nullptr, display::fonts::OPTIONS},
+  {"application/clock/font_size/date", &clock::font_size_date, 0, 255, NONE, "Maximum height of the digits of the date in pixels, 0 for as large as fits the matrix. Each font comes in a few sizes, the largest one up to this height is used, smaller if the text doesn't fit the matrix."},
   {"application/clock/show/time", &clock::show_time_s, clock::SHOW_MIN_S, clock::SHOW_MAX_S, NONE, "Seconds the time is shown, 0 skips it"},
   {"application/clock/show/date", &clock::show_date_s, clock::SHOW_MIN_S, clock::SHOW_MAX_S, NONE, "Seconds the date is shown, only while the time is known, 0 skips it"},
   {"application/clock/ntp/enable", &clock::ntp_enable, 0, 1, REBOOT, "Sync the time with a NTP server"},

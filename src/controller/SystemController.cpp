@@ -67,6 +67,8 @@ void SystemController::begin() {
     }
   }
   delay(2000);
+  // The fonts of the clock, from the final configuration
+  display::fonts::select();
   // setup the matrix configuration
   controller::memory::trace("SD card and configuration");
   display::matrix::Matrix::begin();
@@ -596,6 +598,12 @@ void SystemController::onSettingChanged(
   }
   if (text && *text == &application::clock::ntp_timezone) {
     application::clock::Clock::applyTimezone();
+  }
+  if ((text && (*text == &application::clock::font_time ||
+                *text == &application::clock::font_date)) ||
+      (value && (*value == &application::clock::font_size_time ||
+                 *value == &application::clock::font_size_date))) {
+    display::fonts::select();
   }
   // Passwords are replaced by their stored form right away
   if (setting.hasFlag(storage::settings::TRANSIENT) && setting.consume) {
@@ -1185,8 +1193,8 @@ bool SystemController::displayGif(const String& filename) {
 
 /**
  * Function used to show the time or the date, redrawn whenever it changes,
- * e.g. a new minute, as well as after a change of the colour or a restart
- * of the matrix. Returns early if the rendering should stop.
+ * e.g. a new minute, as well as after a change of the colour or the font
+ * or a restart of the matrix. Returns early if the rendering should stop.
  *
  * @return true if it was drawn, false if skipped (0 seconds) or stopped
  *
@@ -1200,6 +1208,7 @@ bool SystemController::show(const uint16_t& seconds, const char* format,
   String shown;
   uint32_t shown_colour = 0;
   uint32_t shown_generation = 0;
+  uint32_t shown_fonts = 0;
   bool drawn = false;
   while (keepRendering() && millis() - start < seconds * 1000UL) {
     String text = _clock->synced() ? _clock->format(format) : String("--:--");
@@ -1207,8 +1216,9 @@ bool SystemController::show(const uint16_t& seconds, const char* format,
                       application::clock::colour_g << 8 |
                       application::clock::colour_b;
     uint32_t generation = display::matrix::Matrix::generation;
+    uint32_t fonts = display::fonts::generation;
     if (!drawn || text != shown || colour != shown_colour ||
-        generation != shown_generation) {
+        generation != shown_generation || fonts != shown_fonts) {
       // Checked again with the matrix locked, see displayGif
       display::matrix::Matrix::Lock matrix_lock;
       if (!keepRendering()) return drawn;
@@ -1216,6 +1226,7 @@ bool SystemController::show(const uint16_t& seconds, const char* format,
       shown = text;
       shown_colour = colour;
       shown_generation = generation;
+      shown_fonts = fonts;
       drawn = true;
     }
     delay(SHOW_REFRESH_MS);

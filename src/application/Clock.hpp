@@ -56,6 +56,12 @@ inline uint16_t show_date_s = 5;
 inline uint8_t colour_r = 231;
 inline uint8_t colour_g = 103;
 inline uint8_t colour_b = 3;
+// Font families of the time and the date, IDs of display::fonts::FAMILIES
+inline std::string font_time = "mono-bold";
+inline std::string font_date = "mono-bold";
+// Maximum height of the digits in pixels, 0 for as large as fits
+inline uint8_t font_size_time = 0;
+inline uint8_t font_size_date = 0;
 inline bool ntp_enable = true;
 inline std::string ntp_server = "pool.ntp.org";
 // Tried if the server above doesn't answer, empty for none

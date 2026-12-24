@@ -214,6 +214,48 @@
               "observable": true,
               "nullable": false
             },
+            "timeFont": {
+              "label": "Time font",
+              "description": "Font family of the time, shown in the largest size that fits the matrix",
+              "type": "string",
+              "enum": ["mono-bold", "sans-bold", "serif-bold", "classic", "spleen", "vt323", "arcade", "silkscreen", "seven-segment", "fourteen-segment"],
+              "default": "mono-bold",
+              "writable": true,
+              "observable": false,
+              "nullable": false
+            },
+            "dateFont": {
+              "label": "Date font",
+              "description": "Font family of the date, shown in the largest size that fits the matrix",
+              "type": "string",
+              "enum": ["mono-bold", "sans-bold", "serif-bold", "classic", "spleen", "vt323", "arcade", "silkscreen", "seven-segment", "fourteen-segment"],
+              "default": "mono-bold",
+              "writable": true,
+              "observable": false,
+              "nullable": false
+            },
+            "timeFontSize": {
+              "label": "Time font size",
+              "description": "Maximum height of the digits of the time in pixels, 0 for as large as fits the matrix",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "default": 0,
+              "writable": true,
+              "observable": false,
+              "nullable": false
+            },
+            "dateFontSize": {
+              "label": "Date font size",
+              "description": "Maximum height of the digits of the date in pixels, 0 for as large as fits the matrix",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "default": 0,
+              "writable": true,
+              "observable": false,
+              "nullable": false
+            },
             "ntpEnabled": {
               "label": "NTP enabled",
               "description": "Whether the time is synced with the NTP server, takes effect after a reboot",

@@ -22,9 +22,8 @@
 #include <memory>
 #include <string>
 
-#include "Fonts/FreeMonoBold18pt7b.h"
-#include "Fonts/FreeMonoBold9pt7b.h"
 #include "controller/RecursiveMutex.hpp"
+#include "display/Fonts.hpp"
 #include "display/Panel.hpp"
 
 namespace display::matrix {
@@ -168,9 +167,10 @@ class Matrix {
   // black lines every 16 columns and every 16 rows, to find out how the
   // panels are wired
   static void printTestPattern();
-  static void setCenteredCursorPosition(const String& text);
   static uint16_t textColour();
-  static void printCentered(const String& text, const GFXfont* font);
+  // Digits at most max_height pixels high, 0 for as large as fits
+  static void printCentered(const String& text, const fonts::Family* family,
+                            uint8_t max_height);
 
  public:
   // The matrix is drawn by the renderer and changed by the system task,
