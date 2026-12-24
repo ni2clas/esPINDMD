@@ -85,6 +85,7 @@ unsigned char keyUsage() {
  */
 bool Certificate::begin(const std::string& hostname,
                         const std::function<void()>& on_generate) {
+  if (loadImported()) return true;
   _algorithm = keyAlgorithm().name;
   if (load(hostname) && computeFingerprint()) return true;
 
@@ -114,6 +115,45 @@ bool Certificate::begin(const std::string& hostname,
   preferences.end();
   // Still usable until the next boot, the browser then asks again
   if (!stored) Serial.println("Certificate: Failed to store the certificate");
+  return true;
+}
+
+/**
+ * Function used to load the imported certificate, if there is one
+ *
+ * @return false if there is none or it can't be used, the self-signed one
+ *         is used then
+ */
+bool Certificate::loadImported() {
+  bool found = false;
+  if (!certificate_files::load(IMPORTED_FILES, _certificate_pem, _key_pem,
+                               found) ||
+      !found || !computeFingerprint()) {
+    if (found) {
+      Serial.println(
+          "Certificate: The imported certificate can't be used, using the "
+          "self-signed one");
+    }
+    certificate_files::wipe(_key_pem);
+    _certificate_pem.clear();
+    return false;
+  }
+  // The type and size of the key, shown like the generated ones
+  mbedtls_pk_context pk;
+  mbedtls_pk_init(&pk);
+  _algorithm = "Unknown key";
+  if (mbedtls_pk_parse_key(
+          &pk, reinterpret_cast<const unsigned char*>(_key_pem.c_str()),
+          _key_pem.length() + 1, nullptr, 0) == 0) {
+    psa_key_type_t type = mbedtls_pk_get_key_type(&pk);
+    std::string bits = std::to_string(mbedtls_pk_get_bitlen(&pk));
+    if (PSA_KEY_TYPE_IS_ECC(type)) _algorithm = "ECDSA P-" + bits;
+    if (PSA_KEY_TYPE_IS_RSA(type)) _algorithm = "RSA " + bits;
+  }
+  mbedtls_pk_free(&pk);
+  _imported = true;
+  Serial.printf("Certificate: Using the imported certificate %s\r\n",
+                IMPORTED_FILES.certificate);
   return true;
 }
 
@@ -221,6 +261,17 @@ bool Certificate::computeFingerprint() {
           &crt,
           reinterpret_cast<const unsigned char*>(_certificate_pem.c_str()),
           _certificate_pem.length() + 1) == 0;
+  if (ok) {
+    char issuer[256];
+    _issuer = mbedtls_x509_dn_gets(issuer, sizeof(issuer), &crt.issuer) > 0
+                  ? issuer
+                  : "";
+    char until[24];
+    snprintf(until, sizeof(until), "%04d-%02d-%02d %02d:%02d",
+             crt.valid_to.year, crt.valid_to.mon, crt.valid_to.day,
+             crt.valid_to.hour, crt.valid_to.min);
+    _valid_until = until;
+  }
   uint8_t digest[32];
   size_t digest_length = 0;
   ok = ok && psa_crypto_init() == PSA_SUCCESS &&
@@ -251,6 +302,12 @@ const std::string& Certificate::certificatePem() const {
 
 const std::string& Certificate::fingerprint() const { return _fingerprint; }
 
-const char* Certificate::algorithm() const { return _algorithm; }
+const char* Certificate::algorithm() const { return _algorithm.c_str(); }
+
+bool Certificate::imported() const { return _imported; }
+
+const std::string& Certificate::issuer() const { return _issuer; }
+
+const std::string& Certificate::validUntil() const { return _valid_until; }
 
 }  // namespace network::certificate

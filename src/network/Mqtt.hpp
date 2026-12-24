@@ -25,6 +25,7 @@
 #include <optional>
 #include <string>
 
+#include "network/CertificateFiles.hpp"
 #include "network/TrustStore.hpp"
 
 namespace network::mqtt {
@@ -64,7 +65,13 @@ constexpr const char* CLIENT_CERTIFICATE_PATH = "/certs/mqtt/client.crt";
 constexpr const char* CLIENT_KEY_PATH = "/certs/mqtt/client.key";
 constexpr const char* CLIENT_SEALED_KEY_PATH = "/certs/mqtt/client.key.enc";
 constexpr const char* CERTIFICATE_README_PATH = "/certs/mqtt/README.txt";
-constexpr size_t MAX_CERTIFICATE_FILE_SIZE = 16384;
+// The files of the CA and of the client certificate, also written by the
+// import of the web interface
+constexpr certificate_files::Files CA_FILES = {
+    PROBLEM, CERTIFICATE_DIRECTORY, CA_CERTIFICATE_PATH, nullptr, nullptr};
+constexpr certificate_files::Files CLIENT_FILES = {
+    PROBLEM, CERTIFICATE_DIRECTORY, CLIENT_CERTIFICATE_PATH, CLIENT_KEY_PATH,
+    CLIENT_SEALED_KEY_PATH};
 // The default of 120s would block the device for that long if the broker
 // stalls the handshake
 constexpr uint32_t TLS_HANDSHAKE_TIMEOUT_S = 10;

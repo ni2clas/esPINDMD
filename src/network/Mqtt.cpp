@@ -17,8 +17,6 @@
 #include "Mqtt.hpp"
 
 #include <esp_mac.h>
-#include <mbedtls/pk.h>
-#include <mbedtls/x509_crt.h>
 
 #include <algorithm>
 #include <cmath>
@@ -27,8 +25,8 @@
 #include "application/Sleep.hpp"
 #include "controller/MemoryTrace.hpp"
 #include "controller/Problems.hpp"
+#include "network/CertificateFiles.hpp"
 #include "network/TrustStore.hpp"
-#include "storage/DeviceKey.hpp"
 #include "storage/Sd.hpp"
 #include "update/Version.hpp"
 
@@ -36,112 +34,7 @@ namespace network::mqtt {
 
 namespace {
 
-/**
- * Function used to check that the private key belongs to the certificate
- */
-bool validKeyPair(const std::string& certificate_pem,
-                  const std::string& key_pem) {
-  mbedtls_x509_crt crt;
-  mbedtls_x509_crt_init(&crt);
-  mbedtls_pk_context key;
-  mbedtls_pk_init(&key);
-  bool ok =
-      mbedtls_x509_crt_parse(
-          &crt, reinterpret_cast<const unsigned char*>(certificate_pem.c_str()),
-          certificate_pem.length() + 1) == 0 &&
-      mbedtls_pk_parse_key(
-          &key, reinterpret_cast<const unsigned char*>(key_pem.c_str()),
-          key_pem.length() + 1, nullptr, 0) == 0 &&
-      mbedtls_pk_check_pair(&crt.pk, &key) == 0;
-  mbedtls_pk_free(&key);
-  mbedtls_x509_crt_free(&crt);
-  return ok;
-}
-
-/**
- * Function used to read a certificate file from the SD card
- *
- * @return false if the file exists but can't be used
- */
-bool readCertificateFile(const char* path, std::string& pem, bool& found,
-                         size_t max_size = MAX_CERTIFICATE_FILE_SIZE) {
-  found = storage::sd::Sd::available() && storage::sd::Sd::exists(path);
-  if (!found) return true;
-  if (!storage::sd::Sd::readFile(path, pem, max_size)) {
-    controller::problems::report(
-        PROBLEM, "Failed to read %s, at most %u bytes are supported", path,
-        static_cast<unsigned>(max_size));
-    return false;
-  }
-  return true;
-}
-
-void wipe(std::string& text) {
-  std::fill(text.begin(), text.end(), '\0');
-  text.clear();
-}
-
-/**
- * Function used to replace the unencrypted client key on the SD card with
- * one encrypted using the device key. The unencrypted key is only removed
- * after reading back and decrypting the encrypted one succeeded.
- */
-void sealClientKey(const std::string& key_pem) {
-  using storage::device_key::DeviceKey;
-  using storage::device_key::UnsealResult;
-  using storage::sd::Sd;
-  std::string sealed;
-  if (!DeviceKey::seal(key_pem, sealed) ||
-      !Sd::writeFile(CLIENT_SEALED_KEY_PATH, sealed)) {
-    Serial.printf("MQTT: Failed to encrypt %s, it stays unencrypted\r\n",
-                  CLIENT_KEY_PATH);
-    return;
-  }
-  std::string written;
-  std::string check;
-  bool verified =
-      Sd::readFile(CLIENT_SEALED_KEY_PATH, written, sealed.length()) &&
-      DeviceKey::unseal(written, check) == UnsealResult::SUCCESS &&
-      check == key_pem;
-  wipe(check);
-  if (!verified) {
-    Serial.printf("MQTT: Failed to verify %s, %s stays unencrypted\r\n",
-                  CLIENT_SEALED_KEY_PATH, CLIENT_KEY_PATH);
-    return;
-  }
-  if (!Sd::wipeFile(CLIENT_KEY_PATH)) {
-    Serial.printf("MQTT: Failed to remove the unencrypted %s\r\n",
-                  CLIENT_KEY_PATH);
-    return;
-  }
-  Serial.printf("MQTT: Encrypted %s to %s and removed the unencrypted key\r\n",
-                CLIENT_KEY_PATH, CLIENT_SEALED_KEY_PATH);
-}
-
-/**
- * Function used to decrypt the client key encrypted on an earlier boot
- */
-bool unsealClientKey(const std::string& sealed, std::string& key_pem) {
-  using storage::device_key::DeviceKey;
-  using storage::device_key::UnsealResult;
-  switch (DeviceKey::unseal(sealed, key_pem)) {
-    case UnsealResult::SUCCESS:
-      return true;
-    case UnsealResult::INVALID_FORMAT:
-      controller::problems::report(PROBLEM, "%s is no encrypted key file",
-                                   CLIENT_SEALED_KEY_PATH);
-      return false;
-    default:
-      // Without the device key, e.g. after erasing the flash, or for a key
-      // encrypted by another device
-      controller::problems::report(
-          PROBLEM,
-          "%s can't be decrypted by this device or was changed, place the "
-          "unencrypted key as %s again",
-          CLIENT_SEALED_KEY_PATH, CLIENT_KEY_PATH);
-      return false;
-  }
-}
+void wipe(std::string& text) { certificate_files::wipe(text); }
 
 /**
  * Function used to describe a state of PubSubClient, e.g. why connecting
@@ -1064,14 +957,10 @@ bool Mqtt::tlsError() const { return _tls_error; }
  * @return false if a certificate exists but can't be used
  */
 bool Mqtt::setupTls() {
+  std::string no_key;
   bool found = false;
-  if (!readCertificateFile(CA_CERTIFICATE_PATH, _ca_pem, found)) return false;
+  if (!certificate_files::load(CA_FILES, _ca_pem, no_key, found)) return false;
   if (found) {
-    if (!trust::TrustStore::validCertificate(_ca_pem)) {
-      controller::problems::report(PROBLEM, "%s is no valid PEM certificate",
-                                   CA_CERTIFICATE_PATH);
-      return false;
-    }
     // Only this CA is trusted for MQTT
     _pinned_ca = true;
     _trust_sources[0] = trust::Source::OWN;
@@ -1089,38 +978,11 @@ bool Mqtt::setupTls() {
   _trust_index = 0;
   applyTrust();
 
-  bool certificate_found = false;
-  bool key_found = false;
-  bool sealed_key_found = false;
-  std::string sealed_key;
-  // An unencrypted key replaces the encrypted one, e.g. a renewed key
-  if (!readCertificateFile(CLIENT_CERTIFICATE_PATH, _client_certificate_pem,
-                           certificate_found) ||
-      !readCertificateFile(CLIENT_KEY_PATH, _client_key_pem, key_found) ||
-      (!key_found && !readCertificateFile(CLIENT_SEALED_KEY_PATH, sealed_key,
-                                          sealed_key_found,
-                                          MAX_CERTIFICATE_FILE_SIZE + 64))) {
+  if (!certificate_files::load(CLIENT_FILES, _client_certificate_pem,
+                               _client_key_pem, found)) {
     return false;
   }
-  if (certificate_found != (key_found || sealed_key_found)) {
-    controller::problems::report(PROBLEM, "%s and %s are only used together",
-                                 CLIENT_CERTIFICATE_PATH, CLIENT_KEY_PATH);
-    return false;
-  }
-  if (certificate_found) {
-    if (sealed_key_found && !unsealClientKey(sealed_key, _client_key_pem)) {
-      return false;
-    }
-    if (!validKeyPair(_client_certificate_pem, _client_key_pem)) {
-      controller::problems::report(
-          PROBLEM,
-          "%s and the client key are invalid or don't belong together, "
-          "password protected keys are not supported",
-          CLIENT_CERTIFICATE_PATH);
-      wipe(_client_key_pem);
-      return false;
-    }
-    if (key_found) sealClientKey(_client_key_pem);
+  if (found) {
     _secure_client.setCertificate(_client_certificate_pem.c_str());
     _secure_client.setPrivateKey(_client_key_pem.c_str());
     _client_certificate = true;

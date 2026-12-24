@@ -227,6 +227,11 @@ bool Sd::wipeFile(const char* filename) {
   return sd.remove(filename) && ok;
 }
 
+bool Sd::removeFile(const char* filename) {
+  Lock lock;
+  return !sd.exists(filename) || sd.remove(filename);
+}
+
 bool Sd::writeFileIfMissing(const char* filename, const char* content) {
   Lock lock;
   if (sd.exists(filename)) return true;

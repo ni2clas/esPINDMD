@@ -120,6 +120,27 @@ summary { padding: 12px 16px; cursor: pointer; font-weight: 600; text-transform:
 .action input { grid-column: 1 / -1; }
 .action .result { grid-column: 1 / -1; white-space: pre-line; font-size: 13px; }
 .result.ok { color: var(--ok); } .result.bad { color: var(--bad); }
+.intro { color: var(--muted); margin: 0 0 16px; max-width: 760px; }
+.cert-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); grid-auto-rows: 1fr; gap: 16px; }
+/* All cards as large as the largest one, also when stacked on phones, with
+   the buttons at the bottom. The certificate field grows into the
+   remaining space. */
+.cert-grid .card { display: flex; flex-direction: column; }
+.cert-grid .buttons { margin-top: auto; padding-top: 12px; }
+.cert-grid .field.grow { flex: 1; grid-template-rows: auto 1fr; }
+.cert-grid .desc { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.cert-grid dl { margin-bottom: 12px; }
+.cert-grid .field { display: grid; gap: 4px; margin: 10px 0; color: var(--muted); font-size: 13px; }
+.cert-grid .field .head { display: flex; justify-content: space-between; align-items: center; }
+.cert-grid .field button { padding: 2px 8px; font-size: 12px; font-weight: normal; }
+textarea {
+  font: 12px/1.4 ui-monospace, monospace; color: var(--text); background: var(--input);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; resize: vertical;
+}
+.cert-grid .buttons { display: flex; gap: 8px; justify-content: flex-end; }
+.cert-grid .result { white-space: pre-line; font-size: 13px; margin-top: 8px; }
+.cert-grid .note { font-size: 13px; margin: 0 0 12px; }
+.note.warn { color: var(--warn); } .note.bad { color: var(--bad); }
 #toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100% - 32px);
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: pre-line;
@@ -156,6 +177,7 @@ header .link { color: var(--muted); font-size: 13px; }
     <button data-tab="status" class="active">Status</button>
     <button data-tab="settings">Settings</button>
     <button data-tab="actions">Actions</button>
+    <button data-tab="certificates">Certificates</button>
   </nav>
   <a class="link" href="/licenses">Licenses</a>
   <button class="secondary" id="logout">Log out</button>
@@ -209,6 +231,11 @@ header .link { color: var(--muted); font-size: 13px; }
 
   <section id="tab-actions" class="hidden">
     <div class="card" id="actions"></div>
+  </section>
+
+  <section id="tab-certificates" class="hidden">
+    <p class="intro">Paste certificates and keys in PEM format, including the <code>-----BEGIN</code> and <code>-----END</code> lines, or load them from a file. They are written to the SD card and used after a reboot. Private keys are only written encrypted, with a key that never leaves this device.</p>
+    <div class="cert-grid" id="certificates"></div>
   </section>
 </main>
 <div id="login" class="login hidden">
@@ -344,6 +371,7 @@ for (const button of document.querySelectorAll("nav button")) {
       $("tab-" + other.dataset.tab).classList.toggle("hidden", other !== button);
     }
     if (button.dataset.tab === "settings") loadSettings();
+    if (button.dataset.tab === "certificates") loadCertificates().catch((e) => toast(e.message));
   };
 }
 // The logo leads back to the status, like the first tab
@@ -366,8 +394,9 @@ function ntpServerRow(server, index, servers, syncedWith) {
   else { note = " · no answer"; state = "warn"; }
   return [index ? "Fallback" : "NTP server", server.address + (server.dhcp ? " (DHCP)" : "") + note, state];
 }
-function fill(id, rows) {
-  $(id).replaceChildren(...rows.filter(Boolean).flatMap(([name, value, state]) => {
+function fill(id, rows) { fillList($(id), rows); }
+function fillList(list, rows) {
+  list.replaceChildren(...rows.filter(Boolean).flatMap(([name, value, state]) => {
     const dd = el("dd");
     if (state) dd.append(dot(state));
     dd.append(value === undefined || value === null ? "–" : String(value));
@@ -466,7 +495,17 @@ function render(s) {
   ]);
   // Compare it with the one shown by the browser and the serial console
   const fingerprint = el("dd", { className: "fingerprint wide", textContent: s.web.certificate_fingerprint });
-  $("s-device").append(el("dt", { textContent: "Certificate" }), el("dd", { textContent: s.web.certificate_algorithm }),
+  // A certificate generated on the device is signed by itself, browsers
+  // ask to trust it. An imported one is usually issued by a trusted CA.
+  const imported = s.web.certificate_imported;
+  const issuer = (s.web.certificate_issuer || "").replace(/^.*?CN=([^,]+).*$/, "$1");
+  const cert = el("dd");
+  if (imported) cert.append(dot("ok"));
+  cert.append(imported ? "Imported" : "Self-signed, generated");
+  $("s-device").append(el("dt", { textContent: "Certificate" }), cert,
+    ...(imported ? [el("dt", { textContent: "Issued by" }), el("dd", { textContent: issuer || "–" }),
+      el("dt", { textContent: "Valid until" }), el("dd", { textContent: s.web.certificate_valid_until })] : []),
+    el("dt", { textContent: "Key" }), el("dd", { textContent: s.web.certificate_algorithm }),
     el("dt", { className: "wide", textContent: "Fingerprint (SHA-256)" }), fingerprint);
 }
 
@@ -760,6 +799,108 @@ async function loadActions() {
       button, input || "", result,
     ]);
   }));
+}
+
+// Certificates, written to the SD card and read on boot
+const CERTIFICATES = [
+  { slot: "mqtt_ca", title: "MQTT broker CA", key: false, path: "/certs/mqtt/ca.crt",
+    description: "The CA that issued the certificate of the MQTT broker, e.g. an own CA. Only this CA is trusted for MQTT then. Without it, the public CAs and /certs/ca.crt are used." },
+  { slot: "mqtt_client", title: "MQTT client certificate", key: true, path: "/certs/mqtt/client.crt",
+    description: "Authenticates the device at the broker, for brokers that require client certificates." },
+  { slot: "web", title: "Web interface certificate", key: true, path: "/certs/web/server.crt",
+    description: "Replaces the self-signed certificate of this page, e.g. with one of an own CA your browsers trust. The certificates of its chain can follow the certificate." },
+];
+// Whether a certificate is issued for the name, wildcards cover one label
+const coversName = (names, host) => names.map((n) => n.toLowerCase()).some((n) => n === host ||
+  (n.startsWith("*.") && host.split(".").slice(1).join(".") === n.slice(2)));
+function pemField(label, rows, placeholder) {
+  const area = el("textarea", { rows, placeholder, spellcheck: false, autocomplete: "off" });
+  const file = el("input", { type: "file", className: "hidden", accept: ".pem,.crt,.cer,.key,.txt" });
+  file.onchange = async () => { if (file.files[0]) area.value = await file.files[0].text(); file.value = ""; };
+  const load = el("button", { type: "button", className: "secondary", textContent: "Load file" });
+  load.onclick = () => file.click();
+  return { area, node: el("label", { className: "field" }, [el("span", { className: "head" }, [label, load]), area, file]) };
+}
+async function loadCertificates() {
+  const data = await api("/api/certificates");
+  setRebootRequired(data.reboot_required);
+  $("certificates").replaceChildren(...CERTIFICATES.map((c) => certificateCard(c, data)));
+}
+function certificateCard(c, data) {
+  const info = data.slots[c.slot];
+  const until = info.valid_until && new Date(info.valid_until.replace(" ", "T") + "Z");
+  const expired = until && until < new Date();
+  const names = info.names || [];
+  const rows = [
+    ["Status", !info.present ? (c.slot === "web" ? "Not set, the self-signed one generated on the device is used" : "Not set")
+      : info.valid === false ? "Invalid" : info.changed ? "Imported, used after a reboot"
+      : c.slot === "web" && data.web_imported ? "In use" : "On the SD card",
+      !info.present ? "" : info.valid === false ? "bad" : info.changed ? "warn" : "ok"],
+    info.subject && ["Subject", info.subject],
+    info.issuer && info.issuer !== info.subject && ["Issued by", info.issuer],
+    info.issuer && info.issuer === info.subject && ["Issued by", "Itself (self-signed)"],
+    names.length && ["Names", names.join(", ")],
+    info.valid_until && ["Valid until", info.valid_until + (expired ? " · expired" : ""), expired ? "bad" : ""],
+    info.count > 1 && ["Chain", info.count + " certificates"],
+  ];
+  const notes = [];
+  if (!data.sd) notes.push(["bad", "Needs an SD card, the certificates are kept on it"]);
+  if (c.slot !== "web" && info.present && (!data.mqtt_enabled || !data.mqtt_tls)) {
+    notes.push(["warn", "Only used with MQTT over TLS, turn on network/mqtt/enable and network/mqtt/tls in the settings"]);
+  }
+  if (c.slot === "web" && info.present && !info.changed && !data.web_imported) {
+    notes.push(["bad", "Not in use, the self-signed certificate is used instead, see the problems above"]);
+  }
+  if (c.slot === "web" && names.length && location.hostname && !coversName(names, location.hostname.toLowerCase())) {
+    notes.push(["warn", `Not issued for ${location.hostname}, browsers warn when opening this page by that name`]);
+  }
+
+  const certificate = pemField("Certificate", 6, "-----BEGIN CERTIFICATE-----");
+  // Fills the card, so all cards end with their fields at the buttons
+  certificate.node.classList.add("grow");
+  const key = c.key ? pemField("Private key, without a password", 4, "-----BEGIN PRIVATE KEY-----") : null;
+  const result = el("div", { className: "result" });
+  const importButton = el("button", { textContent: "Import", disabled: !data.sd });
+  const removeButton = el("button", { textContent: "Remove", className: "secondary hidden" });
+  removeButton.classList.toggle("hidden", !info.present);
+  const run = async (button, path, body, done) => {
+    button.disabled = true;
+    result.className = "result";
+    result.textContent = "";
+    try {
+      const r = await api(path, body);
+      setRebootRequired(r.reboot_required);
+      toast(done);
+      await loadCertificates();
+    } catch (e) {
+      result.className = "result bad";
+      result.textContent = e.message;
+      button.disabled = false;
+    }
+  };
+  importButton.onclick = () => {
+    if (!certificate.area.value.trim()) { certificate.area.focus(); return; }
+    if (key && !key.area.value.trim()) { key.area.focus(); return; }
+    if (info.present && !confirm(`Replace the ${c.title.toLowerCase()} on the SD card?`)) return;
+    run(importButton, "/api/certificates", { slot: c.slot, certificate: certificate.area.value, key: key ? key.area.value : "" },
+      "Imported, reboot to use it");
+  };
+  removeButton.onclick = () => {
+    if (!confirm(`Remove the ${c.title.toLowerCase()} from the SD card?`)) return;
+    run(removeButton, "/api/certificates/remove", { slot: c.slot }, "Removed, reboot to apply");
+  };
+  const list = el("dl");
+  fillList(list, rows);
+  const card = el("div", { className: "card" }, [
+    el("h2", { textContent: c.title }),
+    el("p", { className: "desc", textContent: c.description }),
+    list,
+    ...notes.map(([state, text]) => el("p", { className: "note " + state, textContent: text })),
+    certificate.node, key ? key.node : "",
+    el("div", { className: "buttons" }, [removeButton, importButton]),
+    result,
+  ]);
+  return card;
 }
 
 window.addEventListener("beforeunload", (e) => { if (changes.size) e.preventDefault(); });

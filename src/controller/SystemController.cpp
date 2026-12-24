@@ -141,7 +141,11 @@ void SystemController::createSdStructure() {
         "        MQTT broker. It is trusted in addition to the public CAs\r\n"
         "        built into the firmware, by the update check and by MQTT.\r\n"
         "mqtt/   Certificates only used by MQTT, see mqtt/README.txt.\r\n"
+        "web/    Optional certificate of the web interface, see\r\n"
+        "        web/README.txt.\r\n"
         "\r\n"
+        "The certificates can also be imported on the Certificates page of\r\n"
+        "the web interface, which writes them here.\r\n"
         "The files are read on boot, reboot after changing them.\r\n");
   }
   if (storage::sd::Sd::createDirectory(network::mqtt::CERTIFICATE_DIRECTORY)) {
@@ -161,6 +165,22 @@ void SystemController::createSdStructure() {
         "            client.key.enc and the unencrypted file is deleted.\r\n"
         "            Keep a copy elsewhere, e.g. for other devices.\r\n"
         "\r\n"
+        "The files are read on boot, reboot after changing them.\r\n");
+  }
+  if (storage::sd::Sd::createDirectory(
+          network::certificate::IMPORTED_FILES.directory)) {
+    storage::sd::Sd::writeFileIfMissing(
+        "/certs/web/README.txt",
+        "Certificate of the web interface replacing the self-signed one,\r\n"
+        "e.g. issued by an own CA the browsers trust. Both in PEM format.\r\n"
+        "\r\n"
+        "server.crt  The certificate, optionally followed by the\r\n"
+        "            intermediate certificates of its chain.\r\n"
+        "server.key  Unencrypted private key of server.crt. It is encrypted\r\n"
+        "            on boot with a key only this device has, saved as\r\n"
+        "            server.key.enc and the unencrypted file is deleted.\r\n"
+        "\r\n"
+        "If they can't be used, the self-signed certificate is used.\r\n"
         "The files are read on boot, reboot after changing them.\r\n");
   }
 }
@@ -440,10 +460,15 @@ std::vector<controller::Action> SystemController::createActions() {
        }});
   actions.push_back(
       {"network/web/certificate/renew",
-       "Generate a new certificate for the web interface and reboot, the "
-       "browser asks to trust the new one",
+       "Generate a new self-signed certificate for the web interface and "
+       "reboot, an imported certificate is removed. The browser asks to "
+       "trust the new one",
        true, nullptr, [this](const std::string&) {
-         if (!network::certificate::Certificate::remove()) {
+         namespace certificate = network::certificate;
+         if (!certificate::Certificate::remove() ||
+             (storage::sd::Sd::available() &&
+              !network::certificate_files::remove(
+                  certificate::IMPORTED_FILES))) {
            return ActionResult{false, "Failed to remove the certificate"};
          }
          requestRestart();
@@ -825,7 +850,10 @@ void SystemController::printDeviceInfo() {
   }
   if (_web && _web->started()) {
     Serial.printf("Web:       https://%s.local\r\n", _wifi->hostname().c_str());
-    Serial.printf("Cert:      %s\r\n", _web->certificateAlgorithm());
+    Serial.printf(
+        "Cert:      %s, %s\r\n",
+        _web->certificateImported() ? "Imported" : "Self-signed, generated",
+        _web->certificateAlgorithm());
     Serial.printf("           %s\r\n", _web->fingerprint().c_str());
   } else {
     Serial.println("Web:       Waiting for the network");

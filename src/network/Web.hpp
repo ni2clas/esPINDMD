@@ -46,6 +46,10 @@ constexpr size_t HTTP_STACK_SIZE = 4096;
 // The core of the system task, the other core is reserved for rendering
 constexpr BaseType_t SERVER_CORE = 0;
 constexpr size_t MAX_BODY_LENGTH = 4096;
+// Imported certificates: a certificate with its chain and a key, each up to
+// the size of a certificate file, escaped in JSON
+constexpr size_t MAX_CERTIFICATE_BODY_LENGTH = 40960;
+constexpr const char* CERTIFICATES_PATH = "/api/certificates";
 // Requests are handled by the main loop, which is blocked while installing
 // an update. Requests are answered with 503 if it does not respond in time.
 constexpr uint32_t REQUEST_TIMEOUT_MS = 10000;
@@ -87,6 +91,10 @@ struct Handlers {
  *  POST /api/action    {"path": "...", "input": "..."}
  *  POST /api/power     {"on": true}
  *  POST /api/reboot
+ *  GET  /api/certificates         The certificates on the SD card
+ *  POST /api/certificates         {"slot": "...", "certificate": "...",
+ *                                  "key": "..."}, imports them
+ *  POST /api/certificates/remove  {"slot": "..."}
  *
  * All but the first three need a session created by logging in. Until the
  * default password was changed, a session can only change the password.
@@ -118,6 +126,9 @@ class Web {
   bool _started = false;
   bool _failed = false;
   bool _reboot_required = false;
+  // Certificates imported or removed since the boot, one bit per slot,
+  // they are only read on boot
+  uint8_t _certificates_changed = 0;
 
   std::mutex _job_lock;
   SemaphoreHandle_t _job_done = nullptr;
@@ -146,6 +157,9 @@ class Web {
   int handlePower(const JsonDocument& body, JsonDocument& response);
   int handleReboot(JsonDocument& response);
   int handleChangePassword(const JsonDocument& body, JsonDocument& response);
+  int handleGetCertificates(JsonDocument& response);
+  int handleImportCertificate(const JsonDocument& body, JsonDocument& response);
+  int handleRemoveCertificate(const JsonDocument& body, JsonDocument& response);
   bool applySetting(JsonPairConst pair, std::string& error);
   bool apply(storage::settings::Setting& setting, JsonVariantConst value,
              std::string& error);
@@ -166,6 +180,7 @@ class Web {
   const std::string& fingerprint() const;
   // Key algorithm of the certificate, e.g. "ECDSA P-256"
   const char* certificateAlgorithm() const;
+  bool certificateImported() const;
 };
 
 }  // namespace network::web

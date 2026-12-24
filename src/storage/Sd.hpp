@@ -218,6 +218,8 @@ class Sd {
   // not left in the free space of the file system. The card itself may
   // still keep copies in blocks it remapped for wear leveling.
   static bool wipeFile(const char* filename);
+  // Removes the file, true if it is gone or never existed
+  static bool removeFile(const char* filename);
   // Writes the file only if it does not exist yet, e.g. a readme
   static bool writeFileIfMissing(const char* filename, const char* content);
   void resetIterator();

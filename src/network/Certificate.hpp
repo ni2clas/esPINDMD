@@ -23,7 +23,18 @@
 #include <functional>
 #include <string>
 
+#include "network/CertificateFiles.hpp"
+
 namespace network::certificate {
+
+// A certificate of an own or a public CA can replace the self-signed one,
+// e.g. so browsers trust the web interface without asking. It is imported
+// in the web interface or copied onto the SD card, the key is encrypted
+// with the device key like the client key of MQTT.
+constexpr const char* PROBLEM = "Web interface";
+constexpr certificate_files::Files IMPORTED_FILES = {
+    PROBLEM, "/certs/web", "/certs/web/server.crt", "/certs/web/server.key",
+    "/certs/web/server.key.enc"};
 
 // The key and the certificate are kept in the internal flash only, apart
 // from the configuration, so the private key never ends up on the SD card
@@ -101,20 +112,27 @@ class Certificate {
   std::string _key_pem;
   std::string _certificate_pem;
   std::string _fingerprint;
-  const char* _algorithm = "";
+  std::string _algorithm;
+  bool _imported = false;
+  std::string _issuer;
+  std::string _valid_until;
+
+  bool loadImported();
 
   bool load(const std::string& hostname);
   bool generate(const std::string& hostname);
   bool computeFingerprint();
 
  public:
-  // Loads the certificate, generating a new one if none matches the
-  // hostname and the key algorithm. on_generate is invoked before
+  // Loads the imported certificate, otherwise the self-signed one,
+  // generating a new one if none matches the hostname and the key
+  // algorithm. on_generate is invoked before
   // generating, which takes a moment.
   bool begin(const std::string& hostname,
              const std::function<void()>& on_generate = nullptr);
   bool ready() const;
-  // Deletes the stored certificate, a new one is generated on the next boot
+  // Deletes the stored self-signed certificate, a new one is generated on
+  // the next boot. An imported one is kept.
   static bool remove();
 
   // PEM including the terminating null byte, as expected by the server
@@ -124,6 +142,12 @@ class Certificate {
   const std::string& fingerprint() const;
   // Key algorithm of the loaded certificate, e.g. "ECDSA P-256"
   const char* algorithm() const;
+  // Whether the imported certificate is used instead of the self-signed one
+  bool imported() const;
+  // Issuer of the certificate, e.g. "CN=Home CA", and the end of its
+  // validity, e.g. "2027-12-24 10:04"
+  const std::string& issuer() const;
+  const std::string& validUntil() const;
 };
 
 }  // namespace network::certificate
