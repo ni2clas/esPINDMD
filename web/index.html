@@ -645,10 +645,11 @@ function renderSettings() {
 // options of a driver, follow it before it is saved. The device checks the
 // same, a single save may change both.
 function dependencyMet(dependency) {
-  const value = changes.has(dependency.path)
-    ? changes.get(dependency.path)
-    : settings.find((x) => x.path === dependency.path)?.value;
-  return String(value) === dependency.value;
+  const other = settings.find((x) => x.path === dependency.path);
+  const value = changes.has(dependency.path) ? changes.get(dependency.path) : other?.value;
+  // Switches are compared by their label, e.g. 12h
+  const shown = other?.type === "bool" && other.options ? other.options[value ? 1 : 0] : String(value);
+  return shown === dependency.value;
 }
 
 function updateDependents() {
@@ -743,7 +744,12 @@ const two = (n) => String(n).padStart(2, "0");
 const FONT_PREVIEWS = {
   "application/clock/font_size/time": {
     font: "application/clock/font/time",
-    text: (d) => `${two(d.getHours())}:${two(d.getMinutes())}`,
+    text: (d) => {
+      // Like the device: the 12 hour format without the leading zero
+      if (!pendingValue("application/clock/twelve_hour")) return `${two(d.getHours())}:${two(d.getMinutes())}`;
+      const time = `${d.getHours() % 12 || 12}:${two(d.getMinutes())}`;
+      return pendingValue("application/clock/am_pm") ? `${time} ${d.getHours() < 12 ? "AM" : "PM"}` : time;
+    },
   },
   "application/clock/font_size/date": {
     font: "application/clock/font/date",
@@ -816,7 +822,8 @@ function track(s, row, value, changed) {
   row.querySelector(".error")?.remove();
   updateDependents();
   updateSaveBar();
-  if (previewOf(s.path) || s.path.startsWith("application/clock/colour/")) refreshFontPreviews();
+  if (previewOf(s.path) || s.path.startsWith("application/clock/colour/") ||
+      s.path === "application/clock/twelve_hour" || s.path === "application/clock/am_pm") refreshFontPreviews();
 }
 
 function updateSaveBar() {

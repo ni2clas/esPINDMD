@@ -17,6 +17,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 
 #include "application/Clock.hpp"
 #include "application/Sleep.hpp"
@@ -114,7 +115,7 @@ class SystemController {
   uint32_t _sleep_checked_at = 0;
 
   bool displayGif(const String& filename);
-  bool show(const uint16_t& seconds, const char* format,
+  bool show(const uint16_t& seconds, const std::function<String()>& format,
             void (*print)(const String&));
   bool keepRendering();
   void runUpdate();

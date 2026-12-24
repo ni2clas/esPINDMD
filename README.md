@@ -46,6 +46,10 @@ GIFs are played from the `gif` directory of the SD card, including all sub direc
 
 Before each GIF, the time is shown for `application/clock/show/time` seconds and the date for `application/clock/show/date` seconds (5 each by default, 0 to 3600). `0` skips the screen, e.g. to only play GIFs. If nothing is left to show, e.g. both are `0` and there are no GIFs, the matrix stays dark. The date is skipped until the time is known. Changes apply right away, also to the screen currently shown. With MQTT enabled, both show up as the `Time duration` and `Date duration` numbers in Home Assistant.
 
+### Time format
+
+`application/clock/twelve_hour` switches the time on the matrix from the 24 hour format (`24h`, the default, e.g. `21:41`) to the 12 hour format (`12h`, e.g. `9:41`), which leaves out the leading zero of the hour like most clocks do. `application/clock/am_pm` adds AM or PM after it, e.g. `9:41 PM`; it takes space, so the time may be shown in a smaller size. A one digit hour is measured as two digits, so the size of the time stays the same from `9:59` to `10:00`. Changes apply right away. The date, the logs and the info screen keep using the 24 hour format.
+
 ### Fonts
 
 The time and the date each have their own font, `application/clock/font/time` and `application/clock/font/date`, selected from the fonts built into the firmware. Each font comes in several sizes, and the largest one the text fits the matrix with is used, so the same setting works on a 64 and a 128 pixel wide matrix. Digits are measured as the widest digit of the font, so the size doesn't change with the time. If even the smallest size is too large, e.g. the date on a 64 pixel wide matrix, a tiny 3x5 font is used instead.
@@ -207,7 +211,7 @@ Enter the new value, an empty line keeps the current one
 brightness> 120
 ```
 
-Entries are selected by their number. Changes to the colour and the fonts of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
+Entries are selected by their number. Changes to the colour, the fonts and the time format of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
 
 ## Time
 

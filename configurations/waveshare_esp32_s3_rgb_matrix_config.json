@@ -6,6 +6,8 @@
         "g": 103,
         "b": 3
       },
+      "twelve_hour": false,
+      "am_pm": false,
       "font": {
         "time": "mono-bold",
         "date": "mono-bold"

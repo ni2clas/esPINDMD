@@ -507,4 +507,16 @@ String Clock::format(const char* format) const {
   return String(buffer);
 }
 
+/**
+ * Function used to format the local time as shown on the matrix, e.g.
+ * "21:41" or "9:41 PM". The 12 hour format leaves out the leading zero of
+ * the hour, like most clocks do.
+ */
+String Clock::formatTime() const {
+  if (!twelve_hour) return format("%H:%M");
+  String time = format(am_pm ? "%I:%M %p" : "%I:%M");
+  if (time.startsWith("0")) time.remove(0, 1);
+  return time;
+}
+
 }  // namespace application::clock

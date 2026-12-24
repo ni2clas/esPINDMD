@@ -117,7 +117,8 @@ const Family FAMILIES[] = {
 #undef FAMILY
 
 /**
- * The text with each digit replaced by the widest digit of the font
+ * The text with each digit replaced by the widest digit of the font, the
+ * text used for picking the size
  */
 String widestDigits(const GFXfont* font, const String& text) {
   char widest = '0';
@@ -134,6 +135,12 @@ String widestDigits(const GFXfont* font, const String& text) {
     }
   }
   String result = text;
+  // A one digit hour of the 12 hour format is measured as two digits, so
+  // the size stays the same from 9:59 to 10:00
+  if (result.length() > 1 && isdigit(static_cast<unsigned char>(result[0])) &&
+      result[1] == ':') {
+    result = String(result[0]) + result;
+  }
   for (unsigned int i = 0; i < result.length(); i++) {
     if (isdigit(static_cast<unsigned char>(result[i]))) result[i] = widest;
   }
