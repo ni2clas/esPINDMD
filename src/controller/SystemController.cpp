@@ -763,6 +763,17 @@ void SystemController::addClockActions(
  */
 void SystemController::printDeviceInfo() {
   namespace clock = application::clock;
+  if (_wifi && WiFi.status() == WL_CONNECTED) {
+    std::string servers;
+    for (size_t i = 0; i < network::wifi::DNS_SERVERS; i++) {
+      network::wifi::DnsServer server = _wifi->dnsServer(i);
+      if (server.address == IPAddress(0, 0, 0, 0)) continue;
+      if (!servers.empty()) servers += ", ";
+      servers += server.address.toString().c_str();
+      servers += server.configured ? " (configured)" : " (DHCP)";
+    }
+    Serial.printf("DNS:       %s\r\n", servers.empty() ? "-" : servers.c_str());
+  }
   if (_clock && _clock->synced()) {
     Serial.printf("Time:      %s (%s)\r\n",
                   _clock->format("%Y-%m-%d %H:%M:%S %Z").c_str(),
@@ -864,6 +875,19 @@ void SystemController::fillState(JsonObject state) {
   wifi["ssid"] = WiFi.SSID();
   wifi["rssi"] = WiFi.RSSI();
   wifi["ip"] = WiFi.localIP().toString();
+  // The primary and the secondary server
+  JsonArray dns = wifi["dns"].to<JsonArray>();
+  for (size_t i = 0; _wifi && i < network::wifi::DNS_SERVERS; i++) {
+    network::wifi::DnsServer server = _wifi->dnsServer(i);
+    JsonObject entry = dns.add<JsonObject>();
+    if (server.address != IPAddress(0, 0, 0, 0)) {
+      entry["address"] = server.address.toString();
+    }
+    entry["configured"] = server.configured;
+    if (server.offered != IPAddress(0, 0, 0, 0)) {
+      entry["offered"] = server.offered.toString();
+    }
+  }
 
   JsonObject time = state["time"].to<JsonObject>();
   time["synced"] = _clock->synced();

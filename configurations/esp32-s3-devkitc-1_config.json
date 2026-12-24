@@ -91,6 +91,10 @@
       "ssid": "",
       "password": null
     },
+    "dns": {
+      "primary": "",
+      "secondary": ""
+    },
     "web": {
       "username": "admin",
       "password": null,

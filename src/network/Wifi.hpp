@@ -40,6 +40,29 @@ constexpr size_t PASSWORD_MAX_LENGTH = 63;
 // Moves the entered password to stored_password, true if it changed
 bool consumePassword();
 
+// DNS servers replacing the ones of DHCP, IPv4 addresses. Empty keeps the
+// server of DHCP.
+inline std::string dns_primary = "";
+inline std::string dns_secondary = "";
+constexpr size_t DNS_SERVERS = 2;
+// Interval for applying the DNS servers, as every lease replaces them
+constexpr uint32_t DNS_CHECK_INTERVAL_MS = 1000;
+
+// Checks that a DNS server is an IPv4 address
+bool validDnsServer(const std::string& value, std::string& error);
+
+/**
+ * A DNS server in use
+ */
+struct DnsServer {
+  // 0.0.0.0 if there is none
+  IPAddress address;
+  // Set by a DNS setting instead of DHCP
+  bool configured;
+  // The server DHCP offered, also while it is replaced
+  IPAddress offered;
+};
+
 // The access point opened by the setup portal if no network is configured
 // uses the hostname as name, e.g. esPINDMD-a1b2c3.
 // The password of the access point is generated randomly on every boot,
@@ -63,6 +86,11 @@ struct PortalCallbacks {
  * The Wi-Fi component connects to the configured network. If that fails,
  * a setup portal is opened, which runs in the background so the rest of
  * the device, e.g. the CLI, keeps working.
+ *
+ * The DNS servers come from DHCP, the DNS settings replace them. Every
+ * lease sets the servers of DHCP again, so the configured ones are applied
+ * again right after, and the server of DHCP is put back once its setting
+ * is cleared.
  */
 class Wifi {
  private:
@@ -74,6 +102,12 @@ class Wifi {
   uint8_t _last_disconnect_reason = 0;
   std::string _hostname;
   std::string _ap_password;
+  uint32_t _last_dns_check = 0;
+  // Read by other tasks, IPv4 addresses
+  std::atomic<uint32_t> _offered_dns[DNS_SERVERS] = {};
+  std::atomic<bool> _configured_dns[DNS_SERVERS] = {};
+
+  void applyDns();
 
  public:
   explicit Wifi(PortalCallbacks callbacks);
@@ -84,6 +118,7 @@ class Wifi {
   const std::string& apSsid() const;
   const std::string& apPassword() const;
   const std::string& hostname() const;
+  DnsServer dnsServer(size_t index) const;
 };
 
 }  // namespace network::wifi

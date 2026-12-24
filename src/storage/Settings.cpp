@@ -278,6 +278,8 @@ Setting all[] = {
   {"network/wifi/ssid", &wifi::ssid, 0, 32, REBOOT, "Wi-Fi network, empty to use the setup portal"},
   {"network/wifi/password", &wifi::password, wifi::PASSWORD_MIN_LENGTH, wifi::PASSWORD_MAX_LENGTH, REBOOT | SECRET | TRANSIENT, "Wi-Fi password, empty for open networks. Only kept in the internal flash.", &wifi::stored_password, &wifi::consumePassword},
   {"network/wifi/stored_password", &wifi::stored_password, 0, 63, HIDDEN | INTERNAL, "Wi-Fi password, only kept in the internal flash"},
+  {"network/dns/primary", &wifi::dns_primary, 0, 15, NONE, "Primary DNS server, an IPv4 address like 1.1.1.1. Replaces the one of DHCP, empty uses the one of DHCP.", nullptr, nullptr, &wifi::validDnsServer},
+  {"network/dns/secondary", &wifi::dns_secondary, 0, 15, NONE, "Secondary DNS server, asked if the primary one doesn't answer. Replaces the one of DHCP, empty uses the one of DHCP.", nullptr, nullptr, &wifi::validDnsServer},
   {"network/web/username", &auth::username, 1, auth::USERNAME_MAX_LENGTH, NONE, "User of the web interface"},
   {"network/web/password", &auth::password, auth::PASSWORD_MIN_LENGTH, auth::PASSWORD_MAX_LENGTH, SECRET | TRANSIENT, "Password of the web interface, replaces the default password, empty restores it. Only a salted hash is stored.", &auth::password_hash, &auth::Auth::applyPassword},
   {"network/web/certificate/algorithm", &certificate::algorithm, 1, 16, REBOOT, "Key algorithm of the certificate. ECDSA P-256 is the fastest and as strong as RSA 3072, the larger keys slow down new connections, RSA 3072 and 4096 also take minutes to generate. A new certificate is generated on the next boot.", nullptr, nullptr, nullptr, certificate::KEY_ALGORITHM_NAMES},

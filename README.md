@@ -198,6 +198,14 @@ The time is entered as local time, seconds are optional and a time without a dat
 
 Without a real time clock, the time is unknown after powering on until it is synced with NTP or set manually, the clock shows `--:--` until then. With a real time clock connected, see [Real Time Clock](#real-time-clock), the time is restored from it on boot and is available right away, also without network.
 
+## DNS
+
+By default the esPINDMD uses the DNS servers offered by DHCP, e.g. by the router. A primary (`network/dns/primary`) and a secondary DNS server (`network/dns/secondary`) can replace them, set as IPv4 addresses like `1.1.1.1`, in the web interface or the menu. Each replaces the server of DHCP on its own, so e.g. only the secondary one can be replaced, and an empty setting uses the server of DHCP again. The secondary server is asked if the primary one doesn't answer.
+
+Changes take effect within a second, without a reboot. Every renewed DHCP lease sets the servers of DHCP again, they are replaced right after.
+
+The status page of the web interface shows the DNS servers in use under Network, each with whether it is configured or offered by DHCP, and for a configured one the server DHCP offered instead. The info screen of the menu (`i`) shows them as well.
+
 ## Firmware Updates
 
 The esPINDMD checks for new firmware on boot and every few hours. If MQTT is enabled, the firmware shows up as an update entity in Home Assistant, which installs the update on request. Setting `update/auto` to `on` installs new firmware automatically as soon as it is found. The progress is shown on the matrix as well as in Home Assistant.

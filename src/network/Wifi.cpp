@@ -126,10 +126,58 @@ void Wifi::begin() {
   Serial.println("Wi-Fi: Initialized the Wi-Fi component!");
 }
 
+bool validDnsServer(const std::string& value, std::string& error) {
+  IPAddress address;
+  if (!address.fromString(value.c_str()) || address.type() != IPv4 ||
+      address == IPAddress(0, 0, 0, 0)) {
+    error = "Expected an IPv4 address, e.g. 1.1.1.1";
+    return false;
+  }
+  return true;
+}
+
 /**
- * Function used to process the setup portal while it is open
+ * Function used to apply the DNS servers of the settings, see Wifi
+ */
+void Wifi::applyDns() {
+  for (size_t i = 0; i < DNS_SERVERS; i++) {
+    const std::string& setting = i ? dns_secondary : dns_primary;
+    IPAddress wanted;
+    bool configured = !setting.empty() && wanted.fromString(setting.c_str());
+    IPAddress current = WiFi.STA.dnsIP(i);
+    if (configured && current == wanted) continue;
+    if (configured) {
+      // Anything else was set by DHCP
+      _offered_dns[i] = static_cast<uint32_t>(current);
+      WiFi.STA.dnsIP(i, wanted);
+      if (!_configured_dns[i]) {
+        Serial.printf("Wi-Fi: Using DNS server %s instead of %s of DHCP\r\n",
+                      wanted.toString().c_str(), current.toString().c_str());
+      }
+      _configured_dns[i] = true;
+    } else if (_configured_dns[i]) {
+      // The setting was cleared, back to the server of DHCP
+      IPAddress offered(static_cast<uint32_t>(_offered_dns[i]));
+      WiFi.STA.dnsIP(i, offered);
+      _configured_dns[i] = false;
+      Serial.printf("Wi-Fi: Using DNS server %s of DHCP again\r\n",
+                    offered.toString().c_str());
+    } else {
+      _offered_dns[i] = static_cast<uint32_t>(current);
+    }
+  }
+}
+
+/**
+ * Function used to apply the DNS servers and to process the setup portal
+ * while it is open
  */
 void Wifi::loop() {
+  if (!_portal_active && WiFi.status() == WL_CONNECTED &&
+      millis() - _last_dns_check >= DNS_CHECK_INTERVAL_MS) {
+    _last_dns_check = millis();
+    applyDns();
+  }
   if (!_portal_active) return;
   _wm.process();
   if (_wm.getConfigPortalActive()) return;
@@ -154,6 +202,19 @@ void Wifi::reset() {
 }
 
 bool Wifi::portalActive() const { return _portal_active; }
+
+/**
+ * Function used to get a DNS server in use, thread safe
+ *
+ * @param index 0 for the primary, 1 for the secondary server
+ */
+DnsServer Wifi::dnsServer(size_t index) const {
+  DnsServer server;
+  server.address = WiFi.STA.dnsIP(index);
+  server.configured = _configured_dns[index];
+  server.offered = IPAddress(static_cast<uint32_t>(_offered_dns[index]));
+  return server;
+}
 
 const std::string& Wifi::apSsid() const { return _hostname; }
 

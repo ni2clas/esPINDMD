@@ -412,6 +412,9 @@ function render(s) {
     ["Wi-Fi", s.wifi.connected ? s.wifi.ssid : "Disconnected", s.wifi.connected ? "ok" : "bad"],
     s.wifi.connected && ["Signal", s.wifi.rssi + " dBm"],
     s.wifi.connected && ["IP", s.wifi.ip],
+    ...(s.wifi.connected && s.wifi.dns ? s.wifi.dns : []).map((d, i) => [i ? "Secondary DNS" : "Primary DNS",
+      !d.address ? "None" : d.address + (d.configured
+        ? " (configured" + (d.offered ? ", DHCP: " + d.offered : "") + ")" : " (DHCP)")]),
     ["MQTT", !s.mqtt.enabled ? "Disabled" : s.mqtt.connected ? "Connected" : "Disconnected",
       !s.mqtt.enabled ? "" : s.mqtt.connected ? "ok" : "bad"],
     s.mqtt.enabled && (!s.mqtt.tls ? ["MQTT security", "Unencrypted", "warn"]
