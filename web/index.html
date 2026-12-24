@@ -354,6 +354,18 @@ $("home").onclick = (e) => {
 
 // Status
 const dot = (state) => el("span", { className: "dot " + state });
+// A NTP server with whether it answered. The servers are tried in order and
+// the one that answers is kept, so the ones before the server of the last
+// sync didn't answer, the ones after it simply weren't needed.
+function ntpServerRow(server, index, servers, syncedWith) {
+  const synced = servers.findIndex((n) => n.address === syncedWith);
+  let note = "", state = "";
+  if (server.answering) state = "ok";
+  else if (server.silent && synced >= 0 && index > synced) note = " · standby";
+  else if (server.silent && synced < 0) note = " · waiting for an answer";
+  else { note = " · no answer"; state = "warn"; }
+  return [index ? "Fallback" : "NTP server", server.address + (server.dhcp ? " (DHCP)" : "") + note, state];
+}
 function fill(id, rows) {
   $(id).replaceChildren(...rows.filter(Boolean).flatMap(([name, value, state]) => {
     const dd = el("dd");
@@ -392,11 +404,7 @@ function render(s) {
     ["Local time", s.time.synced ? s.time.local : "Not synced", s.time.synced ? "ok" : "warn"],
     ["Source", s.time.source],
     // The NTP servers in the order they are tried, the later ones are fallbacks
-    ...(s.time.ntp ? s.time.ntp.servers : []).map((n, i) => [i ? "Fallback" : "NTP server",
-      // A server that never answered was asked once another one synced
-      n.address + (n.dhcp ? " (DHCP)" : "") + (n.answering ? ""
-        : n.silent ? (s.time.ntp.synced_with ? " · no answer" : " · no answer yet") : " · not answering"),
-      n.answering ? "ok" : n.silent && !s.time.ntp.synced_with ? "" : "warn"]),
+    ...(s.time.ntp ? s.time.ntp.servers : []).map((n, i, all) => ntpServerRow(n, i, all, s.time.ntp.synced_with)),
     s.time.ntp && s.time.ntp.synced_with && ["Synced with", s.time.ntp.synced_with,
       s.time.ntp.dhcp && !s.time.ntp.synced_with_dhcp ? "warn" : ""],
   ]);
