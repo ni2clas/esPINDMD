@@ -51,9 +51,14 @@ static bool mountAt(uint8_t clk, uint8_t miso, uint8_t mosi, uint8_t cs,
  * card until the setting is changed.
  */
 static bool mount(uint8_t clk, uint8_t miso, uint8_t mosi, uint8_t cs) {
-  if (mountAt(clk, miso, mosi, cs, speed_mhz)) return true;
+  mounted_speed_mhz = 0;
+  if (mountAt(clk, miso, mosi, cs, speed_mhz)) {
+    mounted_speed_mhz = speed_mhz;
+    return true;
+  }
   if (speed_mhz == DEFAULT_SPEED_MHZ) return false;
   if (!mountAt(clk, miso, mosi, cs, DEFAULT_SPEED_MHZ)) return false;
+  mounted_speed_mhz = DEFAULT_SPEED_MHZ;
   controller::problems::report(
       PROBLEM,
       "The card didn't work at %u MHz, using %u MHz. Lower "

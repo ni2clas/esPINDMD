@@ -961,6 +961,11 @@ void SystemController::fillState(JsonObject state) {
   sd["available"] = _sd->available();
   sd["gif_count"] = _sd->available() ? _sd->gifCount() : 0;
   sd["random"] = storage::sd::play_random;
+  if (_sd->available()) {
+    sd["speed_mhz"] = storage::sd::mounted_speed_mhz;
+    // Takes effect after a reboot, or fell back to the default
+    sd["configured_speed_mhz"] = storage::sd::speed_mhz;
+  }
 
   JsonObject mqtt = state["mqtt"].to<JsonObject>();
   mqtt["enabled"] = network::mqtt::enable;

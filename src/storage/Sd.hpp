@@ -163,6 +163,9 @@ inline SdFs sd;
 inline FsFile file;
 // Whether a SD card was found
 inline bool mounted = false;
+// SPI clock the card runs at in MHz, the setting may have changed since or
+// failed, 0 without a card
+inline uint8_t mounted_speed_mhz = 0;
 
 /**
  * Class used for initialization and low level access to

@@ -437,6 +437,11 @@ function render(s) {
   fill("s-storage", [
     ["SD card", s.sd.available ? "Available" : "Not available", s.sd.available ? "ok" : "warn"],
     s.sd.available && ["GIFs", s.sd.gif_count],
+    // The setting only takes effect after a reboot, a speed the card fails at
+    // falls back to the default
+    s.sd.available && s.sd.speed_mhz && ["Speed", `${s.sd.speed_mhz} MHz` +
+      (s.sd.configured_speed_mhz !== s.sd.speed_mhz ? ` (set to ${s.sd.configured_speed_mhz} MHz)` : ""),
+      s.sd.configured_speed_mhz !== s.sd.speed_mhz ? "warn" : ""],
   ]);
   const u = s.update;
   fill("s-update", [
