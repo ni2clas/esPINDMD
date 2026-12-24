@@ -320,6 +320,12 @@ E is only used by panels with 32 address rows, e.g. 64x64 panels, on the Metro i
 | CLK       | GPIO39           | GPIO1                         |         |
 | CS        | GPIO45           | GPIO14 (D3)                   |         |
 
+### SD Card Speed
+
+The SD card is read over SPI at 4 MHz by default, which works with every card and wiring. A faster clock reads the GIFs quicker, which helps GIFs with short frames to be shown on time: at 4 MHz, reading a frame of a 128x32 GIF takes 3 to 8 ms, and the check of the GIF index on boot took 1.4 instead of 2 seconds at 20 MHz in a test with about 2,200 GIFs. The clock is set with `storage/sd/speed` in the web interface or the menu, one of 4, 8, 10, 16 or 20 MHz, the speeds the ESP32-S3 can run exactly up to the 25 MHz of the SPI mode of SD cards. It takes effect after a reboot.
+
+Long or loose wires, e.g. on a breadboard, and some cards don't work at the higher speeds. If the card isn't found at the configured speed, it is used at 4 MHz instead and the web interface shows a problem; lower the speed then. Wrong or broken GIFs also point to a speed that is too high. The status page of the web interface shows the speed the card runs at under Storage, highlighted if it differs from the configured one, e.g. because of this fallback or as the device wasn't rebooted after changing it.
+
 ### STEMMA QT / Qwiic Port
 
 The optional light sensor and real time clock are connected to the I2C bus of the STEMMA QT / Qwiic port, they can be daisy chained. Boards with an onboard real time clock, e.g. the Waveshare ESP32-S3-RGB-Matrix, have a second, onboard I2C bus for it with fixed pins. Both are detected on boot. The pins are set using `bus/i2c/pins/sda` and `bus/i2c/pins/scl`, if they are already used by the matrix or the SD reader, the bus is not started. Configurations of older firmware storing the pins at `sensor/light/pins` are migrated automatically.
