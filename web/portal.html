@@ -1,0 +1,64 @@
+<!-- Added to the head of every page of the Wi-Fi setup portal (WiFiManager),
+     after its own style, which this restyles in the design of the web
+     interface. Comments and indentation are removed by the build. -->
+<link rel="icon" type="image/svg+xml" href="%FAVICON%">
+<style>
+/* The colours of web/index.html, see there */
+:root {
+  --logo-red: #ff0000; --logo-ink: #1f2328; --logo-paper: #fdfcfc;
+  --bg: #f6f8fa; --card: #ffffff; --text: var(--logo-ink); --muted: #59636e;
+  --line: #d1d9e0; --input: #f6f8fa; --accent: var(--logo-red);
+  --primary: var(--logo-ink); --primary-text: #ffffff; --bad: #d1242f;
+  --logo: url("%LOGO_LIGHT%");
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16191d; --card: var(--logo-ink); --text: var(--logo-paper); --muted: #9198a1;
+    --line: #3d444d; --input: #151b23;
+    --primary: var(--logo-paper); --primary-text: var(--logo-ink); --bad: #f85149;
+    --logo: url("%LOGO_DARK%");
+  }
+  /* The signal icons are black */
+  .q[role=img] { filter: invert(1); }
+}
+body {
+  margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.wrap {
+  width: 100%; max-width: 420px; padding: 20px; margin-top: 16px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+}
+/* The logo above every page, pixel art at 26px keeps its pixels whole */
+.wrap::before {
+  content: ""; display: block; height: 26px; margin-bottom: 16px; padding: 0;
+  background: var(--logo) left center / auto 26px no-repeat; image-rendering: pixelated;
+}
+h1 { font-size: 18px; margin: 0 0 2px; }
+h3 { font-size: 13px; font-weight: normal; color: var(--muted); margin: 0 0 16px; }
+a { color: var(--text); font-weight: 600; }
+a:hover { color: var(--text); }
+label { color: var(--muted); font-size: 13px; }
+input, select {
+  background: var(--input); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px;
+}
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
+button, input[type=submit], input[type=button] {
+  background: var(--primary); color: var(--primary-text); border-radius: 6px;
+  font-size: 15px; font-weight: 600; line-height: 2.4rem;
+}
+button.D { background: var(--bad); color: #ffffff; }
+/* Each menu button is followed by a line break, the margins are enough */
+.wrap > form + br { display: none; }
+.wrap > form button { margin: 4px 0; }
+hr { border: 0; border-top: 1px solid var(--line); }
+.msg {
+  background: var(--input); color: var(--text); border: 1px solid var(--line);
+  border-left-width: 4px; border-radius: 6px;
+}
+.msg.P { border-left-color: var(--accent); }
+.msg.P h4, .msg.S h4, .msg.D h4 { color: var(--text); }
+dt { color: var(--muted); font-weight: normal; }
+</style>

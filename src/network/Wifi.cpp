@@ -20,6 +20,8 @@
 
 #include <algorithm>
 
+#include "WebAssets.hpp"
+
 namespace network::wifi {
 
 namespace {
@@ -89,8 +91,9 @@ void Wifi::begin() {
   for (size_t i = 0; i < AP_PASSWORD_LENGTH; i++) {
     _ap_password += AP_PASSWORD_CHARACTERS[esp_random() % characters];
   }
-  // set dark theme
-  _wm.setClass("invert");
+  // The design of the web interface, with a dark mode following the system
+  _wm.setCustomHeadElement(network::web::assets::PORTAL_HEAD);
+  _wm.setTitle("Wi-Fi setup");
   // run the portal in the background, it is processed by loop()
   _wm.setConfigPortalBlocking(false);
   // auto close the setup portal after the timeout
