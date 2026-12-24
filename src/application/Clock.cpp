@@ -22,6 +22,8 @@
 #include <sys/time.h>
 #include <time.h>
 
+#include "network/DhcpNtp.hpp"
+
 namespace application::clock {
 
 // Set by SNTP on every sync. The callback runs in the network task, so the
@@ -80,7 +82,13 @@ void Clock::begin(rtc::Rtc* rtc) {
 
   if (ntp_enable) {
     _server = ntp_server;
-    Serial.printf("Clock: Syncing with NTP server: %s\r\n", _server.c_str());
+    _secondary = ntp_secondary;
+    if (_secondary.empty()) {
+      Serial.printf("Clock: Syncing with NTP server: %s\r\n", _server.c_str());
+    } else {
+      Serial.printf("Clock: Syncing with NTP servers: %s, %s\r\n",
+                    _server.c_str(), _secondary.c_str());
+    }
     sntp_set_time_sync_notification_cb(onTimeSynced);
     sntp_set_sync_interval(ntp_interval * 60UL * 1000UL);
     if (esp_sntp_enabled()) esp_sntp_stop();
@@ -145,33 +153,70 @@ bool Clock::loop() {
 }
 
 /**
- * Function used to keep the configured NTP server as the fallback behind
- * the server offered by DHCP. A new lease replaces all servers with the
- * offered one, or keeps them if it offers none.
+ * Function used to list the configured NTP servers in the order they are
+ * tried, empty ones are left out
+ */
+std::vector<const char*> Clock::configuredServers() const {
+  std::vector<const char*> names;
+  if (!_server.empty()) names.push_back(_server.c_str());
+  if (!_secondary.empty()) names.push_back(_secondary.c_str());
+  return names;
+}
+
+/**
+ * Function used to put the servers offered by DHCP first, followed by the
+ * configured ones as the fallbacks. A new lease replaces all servers with
+ * the first offered one, or keeps them if it offers none, so the others
+ * are put back behind it.
  */
 void Clock::checkServers() {
-  // Servers of DHCP are set by address, the configured one by name
+  // Servers of DHCP are set by address, the configured ones by name
   ip_addr_t first = *esp_sntp_getserver(0);
   bool from_dhcp =
       ntp_dhcp && !esp_sntp_getservername(0) && !ip_addr_isany(&first);
-  std::string dhcp_server;
+  char text[IPADDR_STRLEN_MAX];
+  std::string dhcp_servers;
+  uint8_t slot = 0;
   if (from_dhcp) {
-    char address[IPADDR_STRLEN_MAX];
-    dhcp_server = ipaddr_ntoa_r(&first, address, sizeof(address));
-  }
-  if (dhcp_server != _dhcp_server) {
-    _dhcp_server = dhcp_server;
-    if (from_dhcp) {
-      Serial.printf(
-          "Clock: Using NTP server %s offered by DHCP, %s as the "
-          "fallback\r\n",
-          _dhcp_server.c_str(), _server.c_str());
+    dhcp_servers = ipaddr_ntoa_r(&first, text, sizeof(text));
+    slot = 1;
+    // SNTP only gets the first server of the lease, the others follow it.
+    // The lease read has to be the one SNTP got its server from.
+    ip4_addr_t offered[network::dhcp_ntp::MAX_SERVERS];
+    size_t count = network::dhcp_ntp::servers(offered);
+    ip_addr_t offered_first;
+    if (count) ip_addr_copy_from_ip4(offered_first, offered[0]);
+    if (count && !ip_addr_eq(&offered_first, &first)) count = 0;
+    for (size_t i = 1; i < count && slot < SNTP_MAX_SERVERS; i++, slot++) {
+      ip_addr_t address;
+      ip_addr_copy_from_ip4(address, offered[i]);
+      if (esp_sntp_getservername(slot) ||
+          !ip_addr_eq(esp_sntp_getserver(slot), &address)) {
+        esp_sntp_setserver(slot, &address);
+      }
+      dhcp_servers += ", ";
+      dhcp_servers += ipaddr_ntoa_r(&address, text, sizeof(text));
     }
   }
-  // SNTP only keeps a pointer to the name, so it is compared by pointer
-  uint8_t slot = from_dhcp ? 1 : 0;
-  if (esp_sntp_getservername(slot) != _server.c_str()) {
-    esp_sntp_setservername(slot, _server.c_str());
+  // SNTP only keeps a pointer to the name, so it is compared by pointer.
+  // Configured servers that don't fit behind the ones of DHCP are left out.
+  std::string fallbacks;
+  for (const char* name : configuredServers()) {
+    if (slot >= SNTP_MAX_SERVERS) break;
+    if (esp_sntp_getservername(slot) != name) {
+      esp_sntp_setservername(slot, name);
+    }
+    slot++;
+    if (!fallbacks.empty()) fallbacks += ", ";
+    fallbacks += name;
+  }
+  if (dhcp_servers != _dhcp_server) {
+    _dhcp_server = dhcp_servers;
+    if (from_dhcp) {
+      Serial.printf(
+          "Clock: Using NTP servers offered by DHCP: %s, fallback %s\r\n",
+          _dhcp_server.c_str(), fallbacks.empty() ? "none" : fallbacks.c_str());
+    }
   }
 }
 
@@ -180,7 +225,7 @@ void Clock::checkServers() {
  * is the one whose reachability register has the lowest bit set
  */
 void Clock::updateSyncServer() {
-  for (uint8_t slot = 0; slot < 2; slot++) {
+  for (uint8_t slot = 0; slot < SNTP_MAX_SERVERS; slot++) {
     if (!(esp_sntp_getreachability(slot) & 1)) continue;
     const char* name = esp_sntp_getservername(slot);
     if (name) {
@@ -447,8 +492,6 @@ const std::string& Clock::syncServer() const { return _sync_server; }
 bool Clock::syncServerFromDhcp() const { return _sync_server_dhcp; }
 
 const std::string& Clock::dhcpServer() const { return _dhcp_server; }
-
-const std::string& Clock::configuredServer() const { return _server; }
 
 /**
  * Function used to format the local time

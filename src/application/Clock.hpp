@@ -58,6 +58,8 @@ inline uint8_t colour_g = 103;
 inline uint8_t colour_b = 3;
 inline bool ntp_enable = true;
 inline std::string ntp_server = "pool.ntp.org";
+// Tried if the server above doesn't answer, empty for none
+inline std::string ntp_secondary;
 // Prefer the NTP server offered by DHCP (option 42), the configured server
 // is the fallback
 inline bool ntp_dhcp = true;
@@ -102,15 +104,19 @@ enum class Source : uint8_t {
  * clock. The time can also be set manually, which is useful for setups
  * without network access.
  *
- * A NTP server offered by DHCP (option 42) is preferred. SNTP puts it into
- * the first slot and clears the others, so the configured server is put
- * back behind it as the fallback, which SNTP moves on to if the server of
- * DHCP doesn't answer.
+ * The NTP servers offered by DHCP (option 42) are preferred. SNTP puts the
+ * first one into the first slot and clears the others, so the second one,
+ * read by network::dhcp_ntp, and the configured servers are put back
+ * behind it as the fallbacks. SNTP moves on to the next slot if a server
+ * doesn't answer. The configured servers are the primary and the secondary
+ * server, names like pools or addresses. SNTP has three slots, so with two
+ * servers of DHCP only the primary one fits.
  */
 class Clock {
  private:
-  // Copy of the server, SNTP only keeps a pointer to it
+  // Copies of the configured servers, SNTP only keeps pointers to them
   std::string _server;
+  std::string _secondary;
   // Optional, nullptr if no real time clock is connected
   rtc::Rtc* _rtc = nullptr;
   Source _source = Source::NONE;
@@ -120,7 +126,8 @@ class Clock {
   uint32_t _rtc_write_requested_at = 0;
   uint32_t _last_rtc_check = 0;
   uint32_t _last_server_check = 0;
-  // Address of the NTP server offered by DHCP, empty without one
+  // Addresses of the NTP servers offered by DHCP, separated by commas,
+  // empty without any
   std::string _dhcp_server;
   // Server of the last NTP sync, empty before the first one
   std::string _sync_server;
@@ -130,6 +137,7 @@ class Clock {
   bool restoreFromRtc(bool aligned);
   void writeRtc();
   bool ntpFresh() const;
+  std::vector<const char*> configuredServers() const;
   void checkServers();
   void updateSyncServer();
 
@@ -147,7 +155,6 @@ class Clock {
   const std::string& syncServer() const;
   bool syncServerFromDhcp() const;
   const std::string& dhcpServer() const;
-  const std::string& configuredServer() const;
   static std::vector<NtpServer> servers();
   String format(const char* format) const;
 };

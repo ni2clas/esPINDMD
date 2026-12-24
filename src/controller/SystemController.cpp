@@ -771,13 +771,13 @@ void SystemController::printDeviceInfo() {
     Serial.println("Time:      Unknown");
   }
   if (_clock && clock::ntp_enable) {
-    if (!_clock->dhcpServer().empty()) {
-      Serial.printf("NTP:       %s from DHCP, fallback %s\r\n",
-                    _clock->dhcpServer().c_str(),
-                    _clock->configuredServer().c_str());
-    } else {
-      Serial.printf("NTP:       %s\r\n", _clock->configuredServer().c_str());
+    // In the order they are tried
+    std::string servers;
+    for (const auto& server : clock::Clock::servers()) {
+      if (!servers.empty()) servers += ", ";
+      servers += server.address + (server.dhcp ? " (DHCP)" : "");
     }
+    Serial.printf("NTP:       %s\r\n", servers.empty() ? "-" : servers.c_str());
     if (!_clock->syncServer().empty()) {
       Serial.printf("           last synced with %s\r\n",
                     _clock->syncServer().c_str());
@@ -871,7 +871,6 @@ void SystemController::fillState(JsonObject state) {
   time["source"] = application::clock::Clock::sourceName(_clock->source());
   if (application::clock::ntp_enable) {
     JsonObject ntp = time["ntp"].to<JsonObject>();
-    ntp["server"] = _clock->configuredServer();
     if (!_clock->dhcpServer().empty()) ntp["dhcp"] = _clock->dhcpServer();
     // In the order they are tried
     JsonArray servers = ntp["servers"].to<JsonArray>();

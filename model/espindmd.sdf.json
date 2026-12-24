@@ -233,9 +233,19 @@
               "observable": false,
               "nullable": false
             },
+            "ntpSecondary": {
+              "label": "Secondary NTP server",
+              "description": "Hostname or IP of the NTP server tried if the primary one doesn't answer, empty for none, left out if DHCP offers two servers, takes effect after a reboot",
+              "type": "string",
+              "maxLength": 63,
+              "default": "",
+              "writable": true,
+              "observable": false,
+              "nullable": false
+            },
             "ntpDhcp": {
               "label": "NTP server from DHCP",
-              "description": "Whether the NTP server offered by DHCP (option 42) is preferred over the configured one, takes effect after a reboot",
+              "description": "Whether the NTP servers offered by DHCP (option 42, up to two) are preferred over the configured ones, takes effect after a reboot",
               "type": "boolean",
               "default": true,
               "writable": true,
