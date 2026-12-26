@@ -215,7 +215,7 @@ def collect_components():
     add("ESP-IDF", idf_version, "Apache-2.0", idf_url,
         os.path.join(project_dir, "LICENSE"),
         "Includes third party components under their own licenses, e.g. "
-        "Mbed TLS, lwIP and FreeRTOS, see <a href=\"%s/blob/%s/COPYRIGHT.rst\">"
+        "Mbed TLS, lwIP and FreeRTOS, see <a href=\"%s/blob/%s/docs/en/COPYRIGHT.rst\">"
         "their list</a>" % (idf_url, idf_version or "master"))
     return version, components
 
