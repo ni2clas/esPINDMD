@@ -6,8 +6,10 @@
         "g": 103,
         "b": 3
       },
-      "twelve_hour": false,
-      "am_pm": false,
+      "format": {
+        "time": "%H:%M",
+        "date": "%d.%b.%Y"
+      },
       "font": {
         "time": "mono-bold",
         "date": "mono-bold"

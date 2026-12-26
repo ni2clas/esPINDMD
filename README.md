@@ -46,9 +46,30 @@ GIFs are played from the `gif` directory of the SD card, including all sub direc
 
 Before each GIF, the time is shown for `application/clock/show/time` seconds and the date for `application/clock/show/date` seconds (5 each by default, 0 to 3600). `0` skips the screen, e.g. to only play GIFs. If nothing is left to show, e.g. both are `0` and there are no GIFs, the matrix stays dark. The date is skipped until the time is known. Changes apply right away, also to the screen currently shown. With MQTT enabled, both show up as the `Time duration` and `Date duration` numbers in Home Assistant.
 
-### Time format
+### Time and date format
 
-`application/clock/twelve_hour` switches the time on the matrix from the 24 hour format (`24h`, the default, e.g. `21:41`) to the 12 hour format (`12h`, e.g. `9:41`), which leaves out the leading zero of the hour like most clocks do. `application/clock/am_pm` adds AM or PM after it, e.g. `9:41 PM`; it takes space, so the time may be shown in a smaller size. A one digit hour is measured as two digits, so the size of the time stays the same from `9:59` to `10:00`. Changes apply right away. The date, the logs and the info screen keep using the 24 hour format.
+`application/clock/format/time` and `application/clock/format/date` set how the time and the date are shown, in the syntax of `strftime` that Home Assistant templates use as well. The `-` flag leaves out the leading zero of a number, e.g. `%-I` for `9` instead of `09`.
+
+| Code         | Shows                           | Code         | Shows                        |
+|--------------|---------------------------------|--------------|------------------------------|
+| `%H`         | Hour, 00-23                     | `%d`         | Day of the month, 01-31      |
+| `%I`         | Hour, 01-12                     | `%m`         | Month, 01-12                 |
+| `%M`         | Minute, 00-59                   | `%y`         | Year, 26                     |
+| `%S`         | Second, 00-59                   | `%Y`         | Year, 2026                   |
+| `%p`         | AM or PM                        | `%b` / `%B`  | Month, Dec / December        |
+| `%%`         | A `%`                           | `%a` / `%A`  | Weekday, Thu / Thursday      |
+
+| Format          | Example             |
+|-----------------|---------------------|
+| `%H:%M`         | `21:41`, the default time |
+| `%-I:%M`        | `9:41`              |
+| `%-I:%M %p`     | `9:41 PM`           |
+| `%H:%M:%S`      | `21:41:07`, redrawn every second |
+| `%d.%b.%Y`      | `24.Dec.2026`, the default date |
+| `%a %-d %b`     | `Thu 24 Dec`        |
+| `%m/%d/%y`      | `12/24/26`          |
+
+Both formats can be used for either screen, e.g. the weekday together with the time. Other codes are rejected with a message naming the supported ones, as is a format that may produce more than 32 characters, e.g. `%B %A %B %A`. Month and weekday names are in English. The size of the font is picked for the widest text a format can produce in the font: every number with all of its digits at the widest digit, e.g. two digits for `%-I`, the widest month or weekday name and the wider one of AM and PM. So the size doesn't change with the time, e.g. from `9:59` to `10:00` or from May to December. Changes apply right away; the logs and the info screen keep their own format.
 
 ### Fonts
 
@@ -56,7 +77,7 @@ The time and the date each have their own font, `application/clock/font/time` an
 
 `application/clock/font_size/time` and `application/clock/font_size/date` limit the height of the digits in pixels, e.g. a smaller time on a large matrix. `0`, the default, means as large as fits. Each font only comes in a few sizes, so the largest one up to that height is used, or the smallest one if the limit is below it. The limit is a maximum: if the text doesn't fit the matrix at that size, a smaller size is used instead of cutting it off. As the height is given in pixels, a size stays about the same when switching to another font.
 
-Changes apply right away. In the settings of the web interface, the size settings show a preview below them: the device renders the current time and date of the browser in the picked font and size the way the matrix shows it, at its size, and the page draws it in the colour of the clock, before anything is saved. Below the preview, it lists the height of the digits used and the sizes the font comes in.
+Changes apply right away. In the settings of the web interface, the size settings show a preview below them: the device renders its current time in the picked format, font and size the way the matrix shows it, at its size, and the page draws it in the colour of the clock, before anything is saved. A mistake in a format is shown below the preview while typing. Below the preview, it lists the height of the digits used and the sizes the font comes in.
 
 | Font               | Style                                                                                      | Source                                                            |
 |--------------------|--------------------------------------------------------------------------------------------|-------------------------------------------------------------------|
@@ -71,9 +92,9 @@ Changes apply right away. In the settings of the web interface, the size setting
 | `seven-segment`    | Seven segment display, letters are shown as far as segments allow, e.g. `dEc`              | [DSEG7](https://github.com/keshikan/DSEG) Classic Bold, OFL       |
 | `fourteen-segment` | Fourteen segment display, shows letters as well                                            | [DSEG14](https://github.com/keshikan/DSEG) Classic Bold, OFL      |
 
-<img alt="The time in the 24 and the 12 hour format and the date in each font on a 128x32 and a 64x32 matrix, with the sizes of each font and the size used" src="assets/fonts/fonts.png" width="800">
+<img alt="The time in the formats %H:%M and %-I:%M %p and the date in the format %d.%b.%Y in each font on a 128x32 and a 64x32 matrix, with the sizes of each font and the size used" src="assets/fonts/fonts.png" width="800">
 
-The picture shows each font on a 128x32 and a 64x32 matrix: the same time in the 24 hour format (`21:41`) and in the 12 hour format with AM/PM (`9:41 PM`), and the date, each in the size the firmware picks with the size setting at `0`. It is rendered from the font headers following the same fitting and centering as the firmware. Next to the name of each font are the heights of its digits in pixels, the values that make a difference for the size settings, and above each matrix the height used. AM/PM takes space: on a 64x32 matrix, most fonts only fit it with the tiny fallback font, like the date. The segment fonts light only the right segments for a 1, as a segment display does, so it leaves a gap on its left.
+The picture shows each font on a 128x32 and a 64x32 matrix: the same time in the formats `%H:%M` (`21:41`) and `%-I:%M %p` (`9:41 PM`), and the date in the format `%d.%b.%Y`, each in the size the firmware picks for the format with the size setting at `0`. It is rendered from the font headers following the same fitting and centering as the firmware. Next to the name of each font are the heights of its digits in pixels, the values that make a difference for the size settings, and above each matrix the height used. AM/PM takes space: on a 64x32 matrix, most fonts only fit it with the tiny fallback font, like the date. The segment fonts light only the right segments for a 1, as a segment display does, so it leaves a gap on its left.
 
 Press Start 2P and DSEG reserve their names for the original fonts, so their converted versions are named after their style. The fonts are converted into headers in [src/display/fonts](src/display/fonts) by `scripts/fonts.py`, which downloads the sources listed in `fonts.json` there and trims each glyph to its lit pixels, so the text gets centered exactly. To add a font, add it to `fonts.json`, run `nix-shell -p freetype pkg-config gcc --run 'python3 scripts/fonts.py'` and add its sizes as a family to `src/display/Fonts.cpp`. All fonts together take about 100KB of flash.
 
@@ -211,7 +232,7 @@ Enter the new value, an empty line keeps the current one
 brightness> 120
 ```
 
-Entries are selected by their number. Changes to the colour, the fonts and the time format of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
+Entries are selected by their number. Changes to the colour, the formats and the fonts of the clock and the brightness are applied immediately, other changes take effect after saving (`s`) and rebooting (`r`). Besides the settings, the menu offers actions to reset the Wi-Fi credentials (`network/wifi/reset`), to set and sync the time (`application/clock/set`, `application/clock/sync`) to check for and install firmware updates (`update/check`, `update/install`) and to set all pins back to the defaults of the board (`pins/reset`). The defaults are the pins listed under [Hardware](#hardware) for the board the firmware was built for; a saved configuration keeps its pins even after updates, so this action is the way back to them, e.g. after importing the configuration of another board. It resets the pins of the matrix, the SD card and the I2C bus together and reboots. The info screen (`i`) shows the current time and its source as well as the state of the light sensor and the real time clock.
 
 ## Time
 

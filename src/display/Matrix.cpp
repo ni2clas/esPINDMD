@@ -401,25 +401,28 @@ uint16_t Matrix::textColour() {
 
 /**
  * Shows a single text centered on the matrix, in the largest size of the
- * font family it fits with, up to the given height of the digits
+ * font family the widest text of its format fits with, up to the given
+ * height of the digits
  */
-void Matrix::printCentered(const String &text, const fonts::Family *family,
-                           uint8_t max_height) {
+void Matrix::printCentered(const String &text, const char *format,
+                           const fonts::Family *family, uint8_t max_height) {
   panel->clear();
   if (!family) family = &fonts::find(fonts::DEFAULT_FAMILY);
   fonts::drawCentered(gfx(), *family, text, panel_width, panel_height,
-                      max_height, textColour());
+                      max_height, textColour(), format);
   panel->show();
 }
 
-void Matrix::printClock(const String &time) {
+void Matrix::printClock(const String &time, const char *format) {
   Lock lock;
-  printCentered(time, fonts::clock_time, application::clock::font_size_time);
+  printCentered(time, format, fonts::clock_time,
+                application::clock::font_size_time);
 }
 
-void Matrix::printDate(const String &date) {
+void Matrix::printDate(const String &date, const char *format) {
   Lock lock;
-  printCentered(date, fonts::clock_date, application::clock::font_size_date);
+  printCentered(date, format, fonts::clock_date,
+                application::clock::font_size_date);
 }
 
 /**

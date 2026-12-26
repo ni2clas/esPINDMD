@@ -68,20 +68,22 @@ void apply(Adafruit_GFX& gfx, const Face& face);
 uint16_t digitHeight(const Face& face);
 
 // The largest face of the family the text fits the area with, with digits
-// at most max_height pixels high (0 for no limit). Digits are measured as
-// the widest digit of the font, so the size doesn't change with the time.
-// If the limit is below the smallest face, the smallest face is used. If
-// even that is too large for the area, a tiny fallback font is used, if
-// the text fits with it.
+// at most max_height pixels high (0 for no limit). With the format of the
+// text, the widest text of the format is measured instead, see
+// time_format::widest(), so the size doesn't change with the time. Digits
+// are measured as the widest digit of the font. If the limit is below the
+// smallest face, the smallest face is used. If even that is too large for
+// the area, a tiny fallback font is used, if the text fits with it.
 Face fit(Adafruit_GFX& gfx, const Family& family, const String& text,
-         uint16_t width, uint16_t height, uint16_t max_height = 0);
+         uint16_t width, uint16_t height, uint16_t max_height = 0,
+         const char* format = nullptr);
 
 // Draws the text centered on the area, in the face picked by fit, and
 // returns that face. Used for the matrix as well as for the preview in
 // the web interface.
 Face drawCentered(Adafruit_GFX& gfx, const Family& family, const String& text,
                   uint16_t width, uint16_t height, uint16_t max_height,
-                  uint16_t colour);
+                  uint16_t colour, const char* format = nullptr);
 // Whether the face is the tiny fallback font, used if the family is too
 // large for the text
 bool isFallback(const Face& face);

@@ -59,9 +59,10 @@ inline uint8_t colour_b = 3;
 // Font families of the time and the date, IDs of display::fonts::FAMILIES
 inline std::string font_time = "mono-bold";
 inline std::string font_date = "mono-bold";
-// 12 hour format instead of 24 hours, optionally with AM or PM after it
-inline bool twelve_hour = false;
-inline bool am_pm = false;
+// Formats of the time and the date on the matrix, see TimeFormat.hpp. The
+// renderer reads copies of them, see time_format::select().
+inline std::string format_time = "%H:%M";
+inline std::string format_date = "%d.%b.%Y";
 // Maximum height of the digits in pixels, 0 for as large as fits
 inline uint8_t font_size_time = 0;
 inline uint8_t font_size_date = 0;
@@ -166,8 +167,6 @@ class Clock {
   const std::string& dhcpServer() const;
   static std::vector<NtpServer> servers();
   String format(const char* format) const;
-  // The time as shown on the matrix, in the 24 or 12 hour format
-  String formatTime() const;
 };
 
 }  // namespace application::clock

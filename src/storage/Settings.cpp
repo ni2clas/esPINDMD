@@ -23,6 +23,7 @@
 #include <type_traits>
 
 #include "application/Clock.hpp"
+#include "application/TimeFormat.hpp"
 #include "application/Sleep.hpp"
 #include "bus/I2c.hpp"
 #include "display/Fonts.hpp"
@@ -206,7 +207,6 @@ const char* const REGISTERS_OPTIONS[] = {
 const char* const PANEL_COUNT_Y_OPTIONS[] = {"1", nullptr};
 
 // Switches, the label for off first
-const char* const TIME_FORMAT_OPTIONS[] = {"24h", "12h", nullptr};
 const char* const GIF_ORDER_OPTIONS[] = {mqtt::GIF_ORDER_SEQUENTIAL,
                                          mqtt::GIF_ORDER_RANDOM, nullptr};
 
@@ -216,10 +216,10 @@ Setting all[] = {
   {"application/clock/colour/r", &clock::colour_r, 0, 255, NONE, "Red component of the clock colour"},
   {"application/clock/colour/g", &clock::colour_g, 0, 255, NONE, "Green component of the clock colour"},
   {"application/clock/colour/b", &clock::colour_b, 0, 255, NONE, "Blue component of the clock colour"},
-  {"application/clock/twelve_hour", &clock::twelve_hour, 0, 1, NONE, "Format of the time, 24 hours (21:41) or 12 hours (9:41)", nullptr, nullptr, nullptr, TIME_FORMAT_OPTIONS},
-  {"application/clock/am_pm", &clock::am_pm, 0, 1, NONE, "Show AM or PM after the time in the 12 hour format, e.g. 9:41 PM. Takes space, so the time may be shown smaller."},
+  {"application/clock/format/time", &clock::format_time, 1, clock::time_format::MAX_FORMAT_LENGTH, NONE, "Format of the time in the syntax of strftime: %H hour (00-23), %I hour (01-12), %M minute, %S second, %p AM or PM, %% a %. - leaves out the leading zero, e.g. %-I:%M %p for 9:41 PM. Default %H:%M", nullptr, nullptr, &clock::time_format::valid},
   {"application/clock/font/time", &clock::font_time, 1, 31, NONE, "Font of the time, its size is set by font_size/time", nullptr, nullptr, nullptr, display::fonts::OPTIONS},
   {"application/clock/font_size/time", &clock::font_size_time, 0, 255, NONE, "Maximum height of the digits of the time in pixels, 0 for as large as fits the matrix. Each font comes in a few sizes, the largest one up to this height is used, smaller if the text doesn't fit the matrix."},
+  {"application/clock/format/date", &clock::format_date, 1, clock::time_format::MAX_FORMAT_LENGTH, NONE, "Format of the date in the syntax of strftime: %d day, %m month, %y year (26), %Y year (2026), %b month (Dec), %B month (December), %a weekday (Thu), %A weekday (Thursday), %% a %. - leaves out the leading zero, e.g. %a %-d %b for Thu 24 Dec. Default %d.%b.%Y", nullptr, nullptr, &clock::time_format::valid},
   {"application/clock/font/date", &clock::font_date, 1, 31, NONE, "Font of the date, its size is set by font_size/date. The segment fonts show letters in their style, e.g. the month.", nullptr, nullptr, nullptr, display::fonts::OPTIONS},
   {"application/clock/font_size/date", &clock::font_size_date, 0, 255, NONE, "Maximum height of the digits of the date in pixels, 0 for as large as fits the matrix. Each font comes in a few sizes, the largest one up to this height is used, smaller if the text doesn't fit the matrix."},
   {"application/clock/show/time", &clock::show_time_s, clock::SHOW_MIN_S, clock::SHOW_MAX_S, NONE, "Seconds the time is shown, 0 skips it"},
@@ -393,10 +393,6 @@ bool Dependency::met() const {
   if (!path) return true;
   for (size_t i = 0; i < count; i++) {
     if (strcmp(all[i].path, path) != 0) continue;
-    // Switches are compared by their label, e.g. 12h
-    if (auto* flag = std::get_if<bool*>(&all[i].value)) {
-      return all[i].options && all[i].options[**flag ? 1 : 0] == std::string(value);
-    }
     auto* text = std::get_if<std::string*>(&all[i].value);
     return text && **text == value;
   }

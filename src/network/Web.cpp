@@ -27,6 +27,8 @@
 #include <vector>
 
 #include "controller/MemoryTrace.hpp"
+#include "application/Clock.hpp"
+#include "application/TimeFormat.hpp"
 #include "display/Fonts.hpp"
 #include "display/Matrix.hpp"
 #include "network/Auth.hpp"
@@ -912,16 +914,17 @@ int Web::handlePower(const JsonDocument& body, JsonDocument& response) {
 }
 
 /**
- * Function used to render a text in a font family the way the matrix shows
- * it, at the size of the matrix, e.g. the current time in the font and the
- * size picked in the settings before saving them. Returns the pixels as
+ * Function used to render the current time in a format and a font family
+ * the way the matrix shows it, at the size of the matrix, e.g. with the
+ * format, the font and the size picked in the settings before saving them.
+ * The time is an example while it is unknown. Returns the pixels as
  * rows of hex bytes, the leftmost pixel in the highest bit, the height of
  * the digits used, the sizes of the font and whether the text only fit
  * with the tiny fallback font.
  */
 int Web::handleFontPreview(const JsonDocument& body, JsonDocument& response) {
   const char* font = body["font"] | "";
-  const char* text = body["text"] | "";
+  std::string format = body["format"] | "";
   // Maximum height of the digits, 0 for as large as fits
   int size = body["size"] | 0;
   if (size < 0 || size > UINT8_MAX) {
@@ -936,17 +939,31 @@ int Web::handleFontPreview(const JsonDocument& body, JsonDocument& response) {
     response["error"] = "Unknown font";
     return 400;
   }
-  size_t length = strlen(text);
-  bool printable = length > 0 && length <= MAX_PREVIEW_TEXT_LENGTH;
-  for (size_t i = 0; printable && i < length; i++) {
-    printable = text[i] >= 0x20 && text[i] <= 0x7E;
-  }
-  if (!printable) {
-    response["error"] = "The text needs 1 to " +
-                        std::to_string(MAX_PREVIEW_TEXT_LENGTH) +
-                        " printable ASCII characters";
+  std::string error;
+  if (format.size() > application::clock::time_format::MAX_FORMAT_LENGTH) {
+    response["error"] = "The format may be at most " +
+                        std::to_string(application::clock::time_format::MAX_FORMAT_LENGTH) +
+                        " characters long";
     return 400;
   }
+  if (!application::clock::time_format::valid(format, error)) {
+    response["error"] = error;
+    return 400;
+  }
+  // The current time, or an example while it is unknown
+  time_t now = time(nullptr);
+  struct tm local;
+  localtime_r(&now, &local);
+  if (local.tm_year + 1900 < application::clock::MIN_YEAR) {
+    local = {};
+    local.tm_year = 2026 - 1900;
+    local.tm_mon = 11;
+    local.tm_mday = 24;
+    local.tm_wday = 4;
+    local.tm_hour = 21;
+    local.tm_min = 41;
+  }
+  String text = application::clock::time_format::apply(format.c_str(), local);
   uint16_t width = display::matrix::panel_width;
   uint16_t height = display::matrix::panel_height;
   GFXcanvas1 canvas(width, height);
@@ -956,7 +973,7 @@ int Web::handleFontPreview(const JsonDocument& body, JsonDocument& response) {
   }
   const display::fonts::Family& family = display::fonts::find(font);
   display::fonts::Face face = display::fonts::drawCentered(
-      canvas, family, String(text), width, height, size, 1);
+      canvas, family, text, width, height, size, 1, format.c_str());
 
   static const char HEX_DIGITS[] = "0123456789abcdef";
   const uint8_t* buffer = canvas.getBuffer();
@@ -972,6 +989,7 @@ int Web::handleFontPreview(const JsonDocument& body, JsonDocument& response) {
     }
     rows.add(row);
   }
+  response["text"] = text;
   response["width"] = width;
   response["height"] = height;
   response["fallback"] = display::fonts::isFallback(face);

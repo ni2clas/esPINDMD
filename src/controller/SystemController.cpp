@@ -67,8 +67,9 @@ void SystemController::begin() {
     }
   }
   delay(2000);
-  // The fonts of the clock, from the final configuration
+  // The fonts and formats of the clock, from the final configuration
   display::fonts::select();
+  application::clock::time_format::select();
   // setup the matrix configuration
   controller::memory::trace("SD card and configuration");
   display::matrix::Matrix::begin();
@@ -599,6 +600,10 @@ void SystemController::onSettingChanged(
   if (text && *text == &application::clock::ntp_timezone) {
     application::clock::Clock::applyTimezone();
   }
+  if (text && (*text == &application::clock::format_time ||
+               *text == &application::clock::format_date)) {
+    application::clock::time_format::select();
+  }
   if ((text && (*text == &application::clock::font_time ||
                 *text == &application::clock::font_date)) ||
       (value && (*value == &application::clock::font_size_time ||
@@ -678,11 +683,6 @@ storage::settings::Unavailable SystemController::unavailable(
  */
 storage::settings::Dependency SystemController::dependency(
     const storage::settings::Setting& setting) {
-  if (strcmp(setting.path, "application/clock/am_pm") == 0) {
-    return {"application/clock/twelve_hour", "12h",
-            "Only used by the 12 hour format, see "
-            "application/clock/twelve_hour"};
-  }
   static constexpr const char SM16380_PREFIX[] = "display/matrix/sm16380/";
   if (strncmp(setting.path, SM16380_PREFIX, sizeof(SM16380_PREFIX) - 1) == 0) {
     return {"display/matrix/driver", display::matrix::DRIVER_SM16380,
@@ -1204,33 +1204,45 @@ bool SystemController::displayGif(const String& filename) {
  * @return true if it was drawn, false if skipped (0 seconds) or stopped
  *
  * @param seconds How long to show it, read while showing so changes apply
- * @param format Formats the time or date, "--:--" is shown while it is
- *               unknown
- * @param print Draws the text on the matrix
+ * @param format Returns the format of the time or date, "--:--" is shown
+ *               while the time is unknown
+ * @param print Draws the text on the matrix, sized for the format
  */
-bool SystemController::show(const uint16_t& seconds,
-                            const std::function<String()>& format,
-                            void (*print)(const String&)) {
+bool SystemController::show(const uint16_t& seconds, std::string (*format)(),
+                            void (*print)(const String&, const char*)) {
   uint32_t start = millis();
   String shown;
+  std::string shown_format;
   uint32_t shown_colour = 0;
   uint32_t shown_generation = 0;
   uint32_t shown_fonts = 0;
   bool drawn = false;
   while (keepRendering() && millis() - start < seconds * 1000UL) {
-    String text = _clock->synced() ? format() : String("--:--");
+    std::string current_format = format();
+    bool synced = _clock->synced();
+    String text = String("--:--");
+    if (synced) {
+      time_t now = time(nullptr);
+      struct tm local;
+      localtime_r(&now, &local);
+      text = application::clock::time_format::apply(current_format.c_str(),
+                                                    local);
+    }
     uint32_t colour = application::clock::colour_r << 16 |
                       application::clock::colour_g << 8 |
                       application::clock::colour_b;
     uint32_t generation = display::matrix::Matrix::generation;
     uint32_t fonts = display::fonts::generation;
-    if (!drawn || text != shown || colour != shown_colour ||
+    // The format also sets the size, e.g. %-d and %d may show the same
+    if (!drawn || text != shown || current_format != shown_format ||
+        colour != shown_colour ||
         generation != shown_generation || fonts != shown_fonts) {
       // Checked again with the matrix locked, see displayGif
       display::matrix::Matrix::Lock matrix_lock;
       if (!keepRendering()) return drawn;
-      print(text);
+      print(text, synced ? current_format.c_str() : nullptr);
       shown = text;
+      shown_format = current_format;
       shown_colour = colour;
       shown_generation = generation;
       shown_fonts = fonts;
@@ -1270,12 +1282,12 @@ void SystemController::applicationLoop() {
 
   // Screens shown for 0 seconds are skipped
   bool drawn = show(application::clock::show_time_s,
-                    [this]() { return _clock->formatTime(); },
+                    application::clock::time_format::time,
                     display::matrix::Matrix::printClock);
   // Until the time is synced, e.g. without network, no date is shown
   if (_clock->synced()) {
     drawn |= show(application::clock::show_date_s,
-                  [this]() { return _clock->format("%d.%b.%Y"); },
+                  application::clock::time_format::date,
                   display::matrix::Matrix::printDate);
   }
   // GIFs are only available with a SD card

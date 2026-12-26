@@ -50,10 +50,9 @@ constexpr size_t MAX_BODY_LENGTH = 4096;
 // the size of a certificate file, escaped in JSON
 constexpr size_t MAX_CERTIFICATE_BODY_LENGTH = 40960;
 constexpr const char* CERTIFICATES_PATH = "/api/certificates";
-// Renders a text in a font like the matrix shows it, for the preview of the
-// font settings
+// Renders the time in a format and a font like the matrix shows it, for the
+// preview of the clock settings
 constexpr const char* FONT_PREVIEW_PATH = "/api/fonts/preview";
-constexpr size_t MAX_PREVIEW_TEXT_LENGTH = 32;
 // Requests are handled by the main loop, which is blocked while installing
 // an update. Requests are answered with 503 if it does not respond in time.
 constexpr uint32_t REQUEST_TIMEOUT_MS = 10000;

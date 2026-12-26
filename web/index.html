@@ -645,11 +645,10 @@ function renderSettings() {
 // options of a driver, follow it before it is saved. The device checks the
 // same, a single save may change both.
 function dependencyMet(dependency) {
-  const other = settings.find((x) => x.path === dependency.path);
-  const value = changes.has(dependency.path) ? changes.get(dependency.path) : other?.value;
-  // Switches are compared by their label, e.g. 12h
-  const shown = other?.type === "bool" && other.options ? other.options[value ? 1 : 0] : String(value);
-  return shown === dependency.value;
+  const value = changes.has(dependency.path)
+    ? changes.get(dependency.path)
+    : settings.find((x) => x.path === dependency.path)?.value;
+  return String(value) === dependency.value;
 }
 
 function updateDependents() {
@@ -735,28 +734,15 @@ function settingRow(s) {
   return row;
 }
 
-// Previews of the font settings: the device renders the text the way the
-// matrix shows it, at its size, the page draws the pixels in the colour of
-// the clock. The text is the time and date of this browser.
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const two = (n) => String(n).padStart(2, "0");
-// Shown below the size setting, which follows the font setting
+// Previews of the clock settings: the device renders its current time in
+// the format, font and size the way the matrix shows it, at its size, the
+// page draws the pixels in the colour of the clock. Shown below the size
+// setting, the last one of each screen.
 const FONT_PREVIEWS = {
-  "application/clock/font_size/time": {
-    font: "application/clock/font/time",
-    text: (d) => {
-      // Like the device: the 12 hour format without the leading zero
-      if (!pendingValue("application/clock/twelve_hour")) return `${two(d.getHours())}:${two(d.getMinutes())}`;
-      const time = `${d.getHours() % 12 || 12}:${two(d.getMinutes())}`;
-      return pendingValue("application/clock/am_pm") ? `${time} ${d.getHours() < 12 ? "AM" : "PM"}` : time;
-    },
-  },
-  "application/clock/font_size/date": {
-    font: "application/clock/font/date",
-    text: (d) => `${two(d.getDate())}.${MONTHS[d.getMonth()]}.${d.getFullYear()}`,
-  },
+  "application/clock/font_size/time": { format: "application/clock/format/time", font: "application/clock/font/time" },
+  "application/clock/font_size/date": { format: "application/clock/format/date", font: "application/clock/font/date" },
 };
-const previewOf = (path) => Object.entries(FONT_PREVIEWS).find(([size, p]) => size === path || p.font === path);
+const previewOf = (path) => Object.entries(FONT_PREVIEWS).find(([size, p]) => size === path || p.font === path || p.format === path);
 const PREVIEW_CELL = 4;
 
 // The value a setting has once the changes are saved
@@ -778,9 +764,9 @@ function refreshFontPreviews() {
       const note = row.querySelector(".font-preview .note");
       try {
         const request = {
+          format: pendingValue(preview.format),
           font: pendingValue(preview.font),
           size: pendingValue(row.dataset.path) || 0,
-          text: preview.text(new Date()),
         };
         // Retried once, the device may be busy with another request
         const data = await api("/api/fonts/preview", request).catch(async () => {
@@ -788,12 +774,17 @@ function refreshFontPreviews() {
           return api("/api/fonts/preview", request);
         });
         if (run !== previewRun) return;
-        drawPreview(row.querySelector(".font-preview canvas"), data, colour);
+        const canvas = row.querySelector(".font-preview canvas");
+        canvas.style.opacity = "";
+        drawPreview(canvas, data, colour);
         note.textContent = data.fallback
           ? "Too large for the matrix in this font even at its smallest size, the tiny fallback font is used"
           : `Digits ${data.digit_height} pixels high, the font comes with ${data.heights.join(", ")} pixels`;
       } catch (e) {
-        if (run === previewRun) note.textContent = `No preview: ${e.message}`;
+        if (run !== previewRun) return;
+        // The last preview stays, dimmed, e.g. while a format is incomplete
+        row.querySelector(".font-preview canvas").style.opacity = ".3";
+        note.textContent = `No preview: ${e.message}`;
       }
     }
   }, 150);
@@ -822,8 +813,7 @@ function track(s, row, value, changed) {
   row.querySelector(".error")?.remove();
   updateDependents();
   updateSaveBar();
-  if (previewOf(s.path) || s.path.startsWith("application/clock/colour/") ||
-      s.path === "application/clock/twelve_hour" || s.path === "application/clock/am_pm") refreshFontPreviews();
+  if (previewOf(s.path) || s.path.startsWith("application/clock/colour/")) refreshFontPreviews();
 }
 
 function updateSaveBar() {

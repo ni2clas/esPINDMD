@@ -168,9 +168,10 @@ class Matrix {
   // panels are wired
   static void printTestPattern();
   static uint16_t textColour();
-  // Digits at most max_height pixels high, 0 for as large as fits
-  static void printCentered(const String& text, const fonts::Family* family,
-                            uint8_t max_height);
+  // Sized for the widest text of the format (nullptr for the text itself),
+  // digits at most max_height pixels high, 0 for as large as fits
+  static void printCentered(const String& text, const char* format,
+                            const fonts::Family* family, uint8_t max_height);
 
  public:
   // The matrix is drawn by the renderer and changed by the system task,
@@ -197,8 +198,10 @@ class Matrix {
   // OE pin, which is set to disable the output and has to be held at its
   // level while sleeping, -1 if there is none.
   static int8_t prepareDeepSleep();
-  static void printClock(const String& time);
-  static void printDate(const String& date);
+  // The time or the date, sized for the widest text of its format, nullptr
+  // for the text itself, e.g. "--:--" while the time is unknown
+  static void printClock(const String& time, const char* format);
+  static void printDate(const String& date, const char* format);
   static void printLogo();
   static void printUpdateProgress(uint8_t percent);
   static void printLines(std::initializer_list<String> lines);

@@ -216,19 +216,22 @@
             },
             "timeFormat": {
               "label": "Time format",
-              "description": "Format of the time on the matrix, 24 hours (21:41) or 12 hours without the leading zero (9:41)",
+              "description": "Format of the time on the matrix in the syntax of strftime, %H %I %M %S %p and %%, - leaves out the leading zero, e.g. %-I:%M %p for 9:41 PM",
               "type": "string",
-              "enum": ["24h", "12h"],
-              "default": "24h",
+              "minLength": 1,
+              "maxLength": 31,
+              "default": "%H:%M",
               "writable": true,
               "observable": false,
               "nullable": false
             },
-            "amPm": {
-              "label": "AM/PM",
-              "description": "Whether AM or PM is shown after the time in the 12 hour format",
-              "type": "boolean",
-              "default": false,
+            "dateFormat": {
+              "label": "Date format",
+              "description": "Format of the date on the matrix in the syntax of strftime, %d %m %y %Y %b %B %a %A and %%, - leaves out the leading zero, e.g. %a %-d %b for Thu 24 Dec",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 31,
+              "default": "%d.%b.%Y",
               "writable": true,
               "observable": false,
               "nullable": false
